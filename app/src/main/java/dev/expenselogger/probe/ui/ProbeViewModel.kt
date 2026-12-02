@@ -16,7 +16,22 @@ import dev.expenselogger.probe.data.Prefs
 import dev.expenselogger.probe.data.RawSms
 import dev.expenselogger.probe.data.Sim
 import dev.expenselogger.probe.data.SimRepo
+import dev.expenselogger.probe.data.SmsPipeline
 import dev.expenselogger.probe.data.SmsRepo
+import dev.expenselogger.probe.data.SmsRow
+import dev.expenselogger.probe.insights.BudgetSettings
+import dev.expenselogger.probe.insights.Insights
+import dev.expenselogger.probe.insights.Report
+import dev.expenselogger.probe.insights.CategoryReport
+import dev.expenselogger.probe.insights.Streaks
+import dev.expenselogger.probe.data.LedgerRepository
+import dev.expenselogger.probe.data.LedgerStore
+import dev.expenselogger.probe.data.ReminderSettings
+import dev.expenselogger.probe.data.reminders.Reminders
+import dev.expenselogger.probe.ledger.Category
+import dev.expenselogger.probe.ledger.Ledger
+import dev.expenselogger.probe.ledger.Payment
+import java.time.LocalDate
 import dev.expenselogger.probe.parser.Analysis
 import dev.expenselogger.probe.parser.BalanceGap
 import dev.expenselogger.probe.parser.HeaderCategory
@@ -38,13 +53,6 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-data class SmsRow(
-    val sms: RawSms,
-    val simBucket: Int,
-    val sender: SenderInfo,
-    val result: ParseResult,
-)
 
 data class SenderStat(
     val header: String,
@@ -87,6 +95,20 @@ data class UiState(
     val senders: List<SenderStat> = emptyList(),
     val notifs: List<NotifRow> = emptyList(),
     val message: String? = null,
+    val budget: BudgetSettings = BudgetSettings(),
+    val nudges: Boolean = false,
+    val hasPostNotifications: Boolean = false,
+    val hasReceiveSms: Boolean = false,
+    /** Spending insights; null until the first scan finishes. */
+    val report: Report? = null,
+    val lastScanMillis: Long = 0,
+    /** All payments (SMS + cash), newest first. */
+    val payments: List<Payment> = emptyList(),
+    /** All categories in display order, hidden ones included (filter with !hidden for pickers). */
+    val categories: List<Category> = emptyList(),
+    val categoryReport: CategoryReport? = null,
+    val streaks: Streaks? = null,
+    val reminders: ReminderSettings = ReminderSettings(),
 )
 
 class ProbeViewModel(app: Application) : AndroidViewModel(app) {
@@ -100,11 +122,72 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
             myAccounts = prefs.myAccounts.sorted().joinToString(", "),
             selfPayees = prefs.selfPayees.sorted().joinToString(", "),
             scanDays = prefs.scanDays,
+            budget = prefs.budget,
+            nudges = prefs.nudges,
+            reminders = prefs.reminders,
         ),
     )
     val state: StateFlow<UiState> = _state
 
     private val config get() = ParserConfig(prefs.bankHeaders, prefs.myAccounts, prefs.selfPayees)
+
+    fun setBudget(b: BudgetSettings) {
+        prefs.budget = b
+        _state.update { it.copy(budget = prefs.budget) }
+        reparse()
+    }
+
+    // ---------------------------------------------------------------- categories & review
+
+    private val ledger = LedgerStore.get(app)
+
+    /** Runs a store change off the main thread, then recomputes everything. */
+    private fun mutate(block: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { block() }
+            reparse()
+        }
+    }
+
+    /**
+     * Set (or clear, with null) a payment's category. With [rememberPayee], future and
+     * not-yet-categorised payments to the same payee get this category automatically.
+     */
+    fun categorize(paymentId: String, categoryId: String?, rememberPayee: Boolean) {
+        val payee = _state.value.payments.firstOrNull { it.id == paymentId }?.payee
+        mutate {
+            ledger.setCategory(paymentId, categoryId)
+            if (rememberPayee) Ledger.payeeKey(payee)?.let { ledger.setPayeeRule(it, categoryId) }
+        }
+    }
+
+    /** true = worth it, false = regret, null = clear. */
+    fun setWorth(paymentId: String, worth: Boolean?) = mutate { ledger.setWorth(paymentId, worth) }
+
+    fun setNote(paymentId: String, note: String?) = mutate { ledger.setNote(paymentId, note) }
+
+    fun addCash(amount: Double, payee: String?, categoryId: String?, timeMillis: Long = System.currentTimeMillis()) = mutate {
+        val id = ledger.addCash(timeMillis, amount, payee?.takeIf(String::isNotBlank), null)
+        if (categoryId != null) ledger.setCategory(id, categoryId)
+    }
+
+    fun deleteCash(paymentId: String) = mutate { ledger.deleteCash(paymentId) }
+
+    /** Marks a day as reviewed (counts toward the review streak). */
+    fun markReviewed(day: LocalDate = LocalDate.now()) = mutate { ledger.markReviewed(day) }
+
+    fun upsertCategory(c: Category) = mutate { ledger.upsertCategory(c) }
+
+    fun setReminders(r: ReminderSettings) {
+        prefs.reminders = r
+        _state.update { it.copy(reminders = r) }
+        Reminders.reschedule(getApplication())
+    }
+
+    fun setNudges(on: Boolean) {
+        prefs.nudges = on
+        _state.update { it.copy(nudges = on) }
+    }
 
     /** Re-check permissions and SIMs; call on every resume (the user may have changed settings). */
     fun refreshEnvironment() {
@@ -121,9 +204,15 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                 hasPhone = hasPhone,
                 listenerEnabled = enabled,
                 sims = if (hasPhone) SimRepo.activeSims(ctx) else emptyList(),
+                hasPostNotifications = granted(Manifest.permission.POST_NOTIFICATIONS),
+                hasReceiveSms = granted(Manifest.permission.RECEIVE_SMS),
             )
         }
-        loadNotifications()
+        Reminders.reschedule(ctx)
+        // Keep the numbers fresh: rescan when the app comes back after a minute or more.
+        val st = _state.value
+        if (hasSms && !st.scanning && System.currentTimeMillis() - st.lastScanMillis > 60_000) scan()
+        else loadNotifications()
     }
 
     private fun granted(p: String) =
@@ -187,9 +276,10 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun scan() {
         if (!_state.value.hasSms) return
-        _state.update { it.copy(scanning = true, message = null) }
+        _state.update { it.copy(scanning = true, message = null, lastScanMillis = System.currentTimeMillis()) }
         viewModelScope.launch {
-            val since = System.currentTimeMillis() - prefs.scanDays * 86_400_000L
+            // Insights compare with last month and the last 8 weeks, so read at least ~2 months.
+            val since = System.currentTimeMillis() - maxOf(prefs.scanDays, 70) * 86_400_000L
             rawCache = withContext(Dispatchers.IO) { SmsRepo.readInbox(getApplication(), since) }
             reparse()
             loadNotifications()
@@ -198,24 +288,16 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-run the pipeline over the cached inbox (cheap; used after any setting changes). */
     private fun reparse() {
-        val active = _state.value.sims.map { it.subId }.toSet()
-        val selected = prefs.selectedSims
-        val cfg = config
-        val own = prefs.ownTransferIds
-        val notOwn = prefs.notOwnTransferIds
+        val input = SmsPipeline.inputs(prefs, _state.value.sims.map { it.subId }.toSet())
+        val cfg = input.config
+        val days = prefs.scanDays
         viewModelScope.launch {
-            val result = withContext(Dispatchers.Default) {
-                val parsed = rawCache.map { sms ->
-                    val bucket = if (sms.subId in active) sms.subId else SimRepo.UNKNOWN_SIM
-                    SmsRow(sms, bucket, Senders.classify(sms.address), TransactionParser.parseSms(sms.address, sms.body, cfg))
-                }
-                // Pair across ALL SIMs: the credit side often arrives on the other SIM.
-                val paired = Analysis.pairedSelfTransfers(
-                    parsed.mapNotNull { r -> (r.result as? ParseResult.Transaction)?.let { SeenTxn(r.sms.id, r.sms.timeMillis, "sms", it) } },
-                    cfg.myAccounts,
-                )
-                val rows = parsed.map { r -> r.copy(result = applyOwnTransfer(r.sms.id, r.result, paired, own, notOwn)) }
-                    .filter { selected.isEmpty() || it.simBucket in selected }
+            val result = withContext(Dispatchers.IO) {
+                val snap = LedgerRepository.build(getApplication(), rawCache)
+                val all = snap.rows
+                // Lists on the SMS tab follow the chosen scan window; insights use everything read.
+                val cutoff = System.currentTimeMillis() - days * 86_400_000L
+                val rows = all.filter { it.sms.timeMillis >= cutoff }
 
                 val reasons = rows.mapNotNull { (it.result as? ParseResult.Ignored)?.reason }
                     .groupingBy { it }.eachCount()
@@ -245,7 +327,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     .sortedWith(compareByDescending<SenderStat> { it.transactionLike }.thenByDescending { it.total })
 
-                ScanResult(rows, reasons, totals, Analysis.balanceGaps(txns), senders)
+                ScanResult(rows, reasons, totals, Analysis.balanceGaps(txns), senders, snap)
             }
             _state.update {
                 it.copy(
@@ -256,26 +338,14 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     totals = result.totals,
                     gaps = result.gaps,
                     senders = result.senders,
+                    report = result.snap.report,
+                    payments = result.snap.payments,
+                    categories = result.snap.categories,
+                    categoryReport = result.snap.categoryReport,
+                    streaks = result.snap.streaks,
                 )
             }
         }
-    }
-
-    private fun applyOwnTransfer(
-        id: Long,
-        r: ParseResult,
-        paired: Set<Long>,
-        own: Set<Long>,
-        notOwn: Set<Long>,
-    ): ParseResult {
-        val t = r as? ParseResult.Transaction ?: return r
-        if (t.kind !in setOf(TxnKind.DEBIT, TxnKind.CREDIT, TxnKind.SELF_TRANSFER)) return r
-        val kind = when {
-            id in notOwn -> if (t.outflow) TxnKind.DEBIT else TxnKind.CREDIT
-            id in own || id in paired -> TxnKind.SELF_TRANSFER
-            else -> t.kind
-        }
-        return t.copy(kind = kind)
     }
 
     private data class ScanResult(
@@ -284,6 +354,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         val totals: Totals,
         val gaps: List<BalanceGap>,
         val senders: List<SenderStat>,
+        val snap: dev.expenselogger.probe.data.Snapshot,
     )
 
     fun loadNotifications() {
@@ -296,7 +367,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     var r = TransactionParser.parseContent(n.title + "\n" + n.text, selfPayees = payees)
                     // UPI-app notifications often name no account; only reject when they name someone else's.
                     if (r is ParseResult.Transaction && mine.isNotEmpty() && r.account != null &&
-                        mine.none { TransactionParser.matchesAccount(it, r.account!!) }
+                        mine.none { TransactionParser.matchesAccount(it, r.account) }
                     ) r = ParseResult.Ignored(IgnoreReason.NOT_MY_ACCOUNT)
                     n to r
                 }

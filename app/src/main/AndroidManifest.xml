@@ -3,8 +3,14 @@
 
     <!-- Read the SMS inbox (read-only; the app never sends, deletes or blocks messages). -->
     <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- Get told when a new SMS arrives, for the real-time spending nudge (read-only). -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- Show the spending nudge. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- List the SIM cards so messages can be filtered per SIM. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Put the daily reminders back after a restart (alarms don't survive a reboot). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
@@ -14,12 +20,37 @@
 
         <activity
             android:name=".MainActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Real-time nudge when a debit SMS arrives. Only the system can send this broadcast. -->
+        <receiver
+            android:name=".data.SmsNudgeReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Evening check-in, morning brief and weekly recap (inexact alarms), and re-scheduling them
+             after a reboot, an app update or a clock / time-zone change. Not exported: only the
+             system and this app can reach it. -->
+        <receiver
+            android:name=".data.reminders.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Passive, read-only notification logger. Enabled by the user under
              Settings > Notifications > Device & app notifications (Notification access). -->

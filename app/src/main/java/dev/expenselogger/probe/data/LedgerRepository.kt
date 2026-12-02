@@ -1,0 +1,68 @@
+package dev.expenselogger.probe.data
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import dev.expenselogger.probe.insights.CategoryInsights
+import dev.expenselogger.probe.insights.CategoryReport
+import dev.expenselogger.probe.insights.Insights
+import dev.expenselogger.probe.insights.Report
+import dev.expenselogger.probe.insights.Streaks
+import dev.expenselogger.probe.ledger.Category
+import dev.expenselogger.probe.ledger.Ledger
+import dev.expenselogger.probe.ledger.Payment
+import dev.expenselogger.probe.ledger.SmsSpend
+import dev.expenselogger.probe.parser.ParseResult
+import dev.expenselogger.probe.parser.TxnKind
+import java.time.Instant
+import java.time.ZoneId
+
+/** Everything the screens and reminders need, computed in one place so they always agree. */
+data class Snapshot(
+    /** All parsed SMS rows (SIM filter applied), newest first. */
+    val rows: List<SmsRow>,
+    val payments: List<Payment>,
+    val categories: List<Category>,
+    val report: Report,
+    val categoryReport: CategoryReport,
+    val streaks: Streaks,
+)
+
+object LedgerRepository {
+
+    fun smsSpends(rows: List<SmsRow>): List<SmsSpend> = rows.mapNotNull { r ->
+        val t = r.result as? ParseResult.Transaction ?: return@mapNotNull null
+        when (t.kind) {
+            TxnKind.DEBIT -> SmsSpend(r.sms.id, r.sms.timeMillis, t.amount, t.counterparty, t.account)
+            TxnKind.REFUND -> SmsSpend(r.sms.id, r.sms.timeMillis, -t.amount, t.counterparty, t.account)
+            else -> null
+        }
+    }
+
+    /** Build from an already-read inbox (the ViewModel caches it). */
+    fun build(context: Context, raw: List<RawSms>, nowMillis: Long = System.currentTimeMillis()): Snapshot {
+        val prefs = Prefs(context)
+        val store = LedgerStore.get(context)
+        val active = SimRepo.activeSims(context).map { it.subId }.toSet()
+        val rows = SmsPipeline.process(raw, SmsPipeline.inputs(prefs, active))
+        val categories = store.categories()
+        val payments = Ledger.build(smsSpends(rows), store.cash(), store.assignments(), store.payeeRules(), categories)
+        val zone = ZoneId.systemDefault()
+        val settings = prefs.budget
+        val report = Insights.report(Ledger.spendEvents(payments), settings, nowMillis, zone)
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val catReport = CategoryInsights.report(
+            payments, categories, report.period, report.period.previous(settings.periodStartDay), today, zone,
+        )
+        val streaks = CategoryInsights.streaks(store.reviewedDays(), payments, settings, today, zone)
+        return Snapshot(rows, payments, categories, report, catReport, streaks)
+    }
+
+    /** For background work (reminders): reads the inbox itself. */
+    fun load(context: Context, days: Int = 70, nowMillis: Long = System.currentTimeMillis()): Snapshot {
+        val canRead = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+        val raw = if (canRead) SmsRepo.readInbox(context, nowMillis - days * 86_400_000L) else emptyList()
+        return build(context, raw, nowMillis)
+    }
+}

@@ -330,4 +330,29 @@ class TransactionParserTest {
         )
         assertEquals(setOf(11L), only)
     }
+
+    // HDFC credit card on UPI (RuPay): "Txn Rs.X On HDFC Bank Card NNNN At <vpa> by UPI <ref>".
+    // Anonymised: card, VPA and reference numbers are made up.
+    @Test fun hdfcCreditCardUpiTxn() {
+        val t = txn(
+            "JD-HDFCBK-S",
+            "Txn Rs.25.00\nOn HDFC Bank Card 1234\nAt *0000@ybl \nby UPI 600000000001\nOn 02-12\nNot You?\n" +
+                "Call 18002586161/SMS BLOCK CC 1234 to 7308080808",
+        )
+        assertEquals(TxnKind.DEBIT, t.kind)
+        assertEquals(25.0, t.amount, 0.001)
+        assertEquals("1234", t.account)
+        assertEquals("*0000@ybl", t.counterparty)
+    }
+
+    @Test fun hdfcCreditCardUpiTxnWithoutPayee() {
+        val t = txn(
+            "JD-HDFCBK-S",
+            "Txn Rs.37.91\nOn HDFC Bank Card 1234\nAt NA \nby UPI 600000000002\nOn 02-12\nNot You?\n" +
+                "Call 18002586161/SMS BLOCK CC 1234 to 7308080808",
+        )
+        assertEquals(TxnKind.DEBIT, t.kind)
+        assertEquals(37.91, t.amount, 0.001)
+        assertEquals(null, t.counterparty)
+    }
 }

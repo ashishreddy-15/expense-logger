@@ -1,6 +1,6 @@
 package dev.expenselogger.probe.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,19 +9,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,21 +23,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.data.SimRepo
+import dev.expenselogger.probe.data.SmsRow
 import dev.expenselogger.probe.parser.ParseResult
 import dev.expenselogger.probe.parser.TxnKind
-import java.text.NumberFormat
+import dev.expenselogger.probe.ui.more.Callout
+import dev.expenselogger.probe.ui.more.CheckRow
+import dev.expenselogger.probe.ui.more.GroupLabel
+import dev.expenselogger.probe.ui.more.OutlineButton
+import dev.expenselogger.probe.ui.more.RowDivider
+import dev.expenselogger.probe.ui.more.RowsCard
+import dev.expenselogger.probe.ui.more.SettingsPage
+import dev.expenselogger.probe.util.money
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val inr: NumberFormat = NumberFormat.getCurrencyInstance(Locale.Builder().setLanguage("en").setRegion("IN").build())
-fun money(v: Double): String = inr.format(v)
-private fun time(t: Long): String = SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(t))
+// =====================================================================================
+// Data & diagnostics: the accuracy tools (SMS log, senders, notification log). They live
+// under Settings → Data & diagnostics. Stateless: state in, actions out.
+// =====================================================================================
+
+private fun time(t: Long): String = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(t))
 
 private val PKG_NAMES = mapOf(
     "com.google.android.apps.nbu.paisa.user" to "Google Pay",
@@ -65,269 +68,165 @@ private val PKG_NAMES = mapOf(
 
 private fun appName(pkg: String) = PKG_NAMES[pkg] ?: pkg
 
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            content()
-        }
-    }
-}
+/** "Airtel" for a SIM bucket; same wording as [ProbeViewModel.simLabel], without needing the ViewModel. */
+fun simLabel(s: UiState, bucket: Int): String =
+    if (bucket == SimRepo.UNKNOWN_SIM) "Old/unknown SIM"
+    else s.sims.firstOrNull { it.subId == bucket }?.label?.substringBefore(':') ?: "Old/unknown SIM"
 
-@Composable
-private fun StatusLine(ok: Boolean, label: String, action: String, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(if (ok) "✅" else "⬜", Modifier.width(28.dp))
-        Text(label, Modifier.weight(1f))
-        if (!ok) OutlinedButton(onClick = onClick) { Text(action) }
-    }
-}
 
-// ------------------------------------------------------------------ Setup
+// ------------------------------------------------------------------ SMS log
+
+private enum class SmsFilter(val label: String) { TXNS("Transactions"), IGNORED_BANK("Skipped bank SMS"), ALL("All") }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SetupScreen(
+fun SmsLogPage(
     s: UiState,
-    vm: ProbeViewModel,
     pad: PaddingValues,
-    requestSms: () -> Unit,
-    requestPhone: () -> Unit,
-    openListenerSettings: () -> Unit,
-    openBatterySettings: () -> Unit,
-    goToSms: () -> Unit,
+    onBack: () -> Unit,
+    onExport: () -> Unit,
+    onMarkOwn: (SmsRow) -> Unit,
+    onUnmarkOwn: (SmsRow) -> Unit,
 ) {
-    var accounts by rememberSaveable(s.myAccounts) { mutableStateOf(s.myAccounts) }
-    LazyColumn(Modifier.padding(pad).padding(horizontal = 12.dp)) {
-        item {
-            Section("1. Permissions (all read-only)") {
-                StatusLine(s.hasSms, "Read SMS inbox", "Allow", requestSms)
-                StatusLine(s.hasPhone, "List SIM cards", "Allow", requestPhone)
-                StatusLine(s.listenerEnabled, "Notification access (optional)", "Open", openListenerSettings)
-                Text(
-                    "Notification access only logs notifications that mention an amount (₹/Rs/INR). " +
-                        "It never dismisses or changes them.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                TextButtonRow("Battery: exempt this app so the notification logger isn't killed", "Open", openBatterySettings)
-            }
-        }
-        item {
-            Section("2. Which SIMs?") {
-                if (!s.hasPhone) Text("Allow \"List SIM cards\" to choose SIMs.", style = MaterialTheme.typography.bodySmall)
-                val buckets = s.sims.map { it.subId to it.label } + (SimRepo.UNKNOWN_SIM to "Old / unknown SIM")
-                buckets.forEach { (id, label) ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { vm.toggleSim(id) }) {
-                        Checkbox(checked = id in s.selectedSims, onCheckedChange = { vm.toggleSim(id) })
-                        Text(label)
-                    }
-                }
-                Text(
-                    if (s.selectedSims.isEmpty()) "Nothing ticked = all SIMs." else "Only ticked SIMs are scanned.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-        item {
-            Section("3. Your accounts & cards") {
-                OutlinedTextField(
-                    value = accounts,
-                    onValueChange = { accounts = it },
-                    label = { Text("Last 4 digits, comma separated") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { vm.setAccounts(accounts) }) { Text("Save") }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Optional. When set, alerts for other accounts are ignored and transfers between your own accounts aren't counted as spending.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        }
-        item {
-            var payees by rememberSaveable(s.selfPayees) { mutableStateOf(s.selfPayees) }
-            Section("4. You as a payee (own transfers)") {
-                OutlinedTextField(
-                    value = payees,
-                    onValueChange = { payees = it },
-                    label = { Text("Your name as banks print it, your UPI IDs") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { vm.setSelfPayees(payees) }) { Text("Save") }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Money sent to these isn't counted as spending. Payees you mark as \"Own transfer\" on the SMS tab are added here.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        }
-        item {
-            Section("5. How far back?") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(30, 90, 180, 365).forEach { d ->
-                        FilterChip(selected = s.scanDays == d, onClick = { vm.setDays(d) }, label = { Text("$d days") })
-                    }
-                }
-                Button(
-                    onClick = { vm.scan(); goToSms() },
-                    enabled = s.hasSms && !s.scanning,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (s.scanning) "Scanning…" else "Scan SMS inbox") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TextButtonRow(label: String, action: String, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = onClick) { Text(action) }
-    }
-}
-
-// ------------------------------------------------------------------ SMS
-
-private enum class SmsFilter(val label: String) { TXNS("Transactions"), IGNORED_BANK("Ignored from bank senders"), ALL("All") }
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun SmsScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues) {
     var filter by rememberSaveable { mutableStateOf(SmsFilter.TXNS) }
-    var showReasons by remember { mutableStateOf(false) }
+    var showReasons by rememberSaveable { mutableStateOf(false) }
+    val bankHeaders = remember(s.senders) { s.senders.filter { it.inBankList }.map { it.header }.toSet() }
     val shown = when (filter) {
         SmsFilter.TXNS -> s.rows.filter { it.result is ParseResult.Transaction }
-        SmsFilter.IGNORED_BANK -> s.rows.filter { it.result is ParseResult.Ignored && it.sender.header in s.senders.filter { h -> h.inBankList }.map { h -> h.header } }
+        SmsFilter.IGNORED_BANK -> s.rows.filter { it.result is ParseResult.Ignored && it.sender.header in bankHeaders }
         SmsFilter.ALL -> s.rows
     }
-    LazyColumn(Modifier.padding(pad).padding(horizontal = 12.dp)) {
+    SettingsPage("SMS log", pad, onBack, intro = "Last ${s.scanDays} days. Tap a message to see its text.") {
         item {
-            Section("Summary · last ${s.scanDays} days") {
-                if (s.scanning) Text("Scanning…")
-                Text("${s.scannedCount} messages scanned → ${s.totals.count} transactions")
-                Text("Spent: ${money(s.totals.spent)}", fontWeight = FontWeight.Bold)
-                Text("Refunds: ${money(s.totals.refunds)} · Received: ${money(s.totals.received)}")
-                Text(
-                    "Not counted (card-bill payments, own transfers): ${money(s.totals.excluded)}. " +
-                        "Tap a transaction to mark it as an own transfer.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    if (showReasons) "▾ Why messages were ignored" else "▸ Why messages were ignored",
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable { showReasons = !showReasons },
-                )
-                if (showReasons) s.reasons.entries.sortedByDescending { it.value }.forEach { (r, n) ->
-                    Text("  $n · ${r.label}", style = MaterialTheme.typography.bodySmall)
+            AppCard(padding = 16.dp) {
+                if (s.scanning) Text("Reading SMS…", style = MaterialTheme.typography.bodyMedium, color = C.primary)
+                KeyValue("Messages read", "%,d".format(s.scannedCount))
+                KeyValue("Transactions found", "%,d".format(s.totals.count))
+                KeyValue("Spent", money(s.totals.spent))
+                KeyValue("Refunds", money(s.totals.refunds))
+                KeyValue("Received", money(s.totals.received))
+                KeyValue("Not counted", money(s.totals.excluded))
+                if (showReasons) {
+                    Hairline()
+                    s.reasons.entries.sortedByDescending { it.value }.forEach { (r, n) -> KeyValue(r.label, n.toString()) }
                 }
-                OutlinedButton(onClick = vm::export, enabled = s.rows.isNotEmpty()) { Text("Export CSV to Downloads") }
-                s.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    OutlineButton(if (showReasons) "Hide skip reasons" else "Skip reasons", { showReasons = !showReasons }, Modifier.weight(1f))
+                    OutlineButton("Export CSV", onExport, Modifier.weight(1f), enabled = s.rows.isNotEmpty())
+                }
+                s.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = C.ink2) }
             }
         }
         if (s.gaps.isNotEmpty()) item {
             val missedOut = s.gaps.filter { it.unexplained < 0 }
-            Section("Balance check: ${s.gaps.size} gaps") {
-                Text(
-                    "${money(-missedOut.sumOf { it.unexplained })} left your accounts across ${missedOut.size} gaps " +
-                        "with no SMS explaining it: likely payments that sent no SMS (small UPI, UPI Lite, " +
-                        "auto-debits) or messages the parser missed.",
-                    style = MaterialTheme.typography.bodySmall,
+            GroupLabel("Balance check")
+            AppCard(padding = 16.dp) {
+                StatusMark(
+                    StatusLevel.WARNING,
+                    "${money(-missedOut.sumOf { it.unexplained })} left in ${missedOut.size} gaps with no SMS",
+                    strong = true,
                 )
+                Text("Likely small UPI, UPI Lite or auto-debits.", style = MaterialTheme.typography.bodySmall, color = C.ink2)
                 s.gaps.take(8).forEach { g ->
-                    Text(
-                        "A/c ${g.account} (${g.series}) ${time(g.fromTime)} → ${time(g.toTime)}: ${money(g.unexplained)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (g.unexplained < 0) Color(0xFFB3261E) else Color.Unspecified,
-                    )
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(
+                            "…${g.account} (${g.series}) ${time(g.fromTime)} → ${time(g.toTime)}",
+                            style = MaterialTheme.typography.bodySmall, color = C.ink2, modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            money(g.unexplained), style = MaterialTheme.typography.bodySmall.merge(Tnum), fontWeight = FontWeight.Medium,
+                            color = if (g.unexplained < 0) C.criticalText else C.ink,
+                        )
+                    }
                 }
             }
         }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmsFilter.entries.forEach { f ->
-                    FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
-                }
+            FlowRow(
+                Modifier.padding(top = 20.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SmsFilter.entries.forEach { f -> Chip(f.label, filter == f) { filter = f } }
             }
         }
+        if (shown.isEmpty()) item { EmptyState("", "Nothing here", "No messages match this filter.") }
         items(shown, key = { it.sms.id }) { r ->
             val t = r.result as? ParseResult.Transaction
             val action = when (t?.kind) {
-                TxnKind.SELF_TRANSFER -> "Not an own transfer" to { vm.unmarkOwnTransfer(r) }
+                TxnKind.SELF_TRANSFER -> "Not an own transfer" to { onUnmarkOwn(r) }
                 TxnKind.DEBIT, TxnKind.CREDIT ->
-                    (if (t.counterparty != null) "Own transfer (always for \"${t.counterparty}\")" else "Own transfer") to
-                        { vm.markOwnTransfer(r) }
+                    (if (t.counterparty != null) "Own transfer (always for \"${t.counterparty}\")" else "Own transfer") to { onMarkOwn(r) }
                 else -> null
             }
             MessageRow(
                 time = r.sms.timeMillis,
-                source = "${r.sms.address} · ${vm.simLabel(r.simBucket)}",
+                source = "${r.sms.address} · ${simLabel(s, r.simBucket)}",
                 text = r.sms.body,
                 result = r.result,
-                highlight = false,
+                highlight = null,
                 action = action,
             )
         }
     }
 }
 
+/** One message: when · from, what was found (amount + plain label), tap to see the text. */
 @Composable
 private fun MessageRow(
     time: Long,
     source: String,
     text: String,
     result: ParseResult,
-    highlight: Boolean,
+    highlight: String?,
     action: Pair<String, () -> Unit>? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    Card(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { open = !open },
-        colors = if (highlight) CardDefaults.cardColors(containerColor = Color(0xFFFFF3C4)) else CardDefaults.cardColors(),
-    ) {
-        Column(Modifier.padding(10.dp)) {
-            Row {
-                Text(time(time), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-                Text(source, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            when (result) {
-                is ParseResult.Transaction -> {
-                    val (label, color) = when (result.kind) {
-                        TxnKind.DEBIT -> "SPENT" to Color(0xFFB3261E)
-                        TxnKind.CREDIT -> "RECEIVED" to Color(0xFF1B6E2E)
-                        TxnKind.REFUND -> "REFUND" to Color(0xFF1B6E2E)
-                        TxnKind.CARD_BILL_PAYMENT -> "CARD BILL (not counted)" to Color.Gray
-                        TxnKind.SELF_TRANSFER -> "OWN TRANSFER (not counted)" to Color.Gray
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(money(result.amount), fontWeight = FontWeight.Bold, color = color)
-                        Spacer(Modifier.width(8.dp))
-                        Text(label, style = MaterialTheme.typography.labelMedium, color = color)
-                        if (result.upiLite) Text("  · UPI Lite", style = MaterialTheme.typography.labelMedium)
-                    }
+    AppCard(modifier = Modifier.padding(vertical = 4.dp), onClick = { open = !open }, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(time(time), style = MaterialTheme.typography.bodySmall, color = C.ink2)
+            Spacer(Modifier.width(8.dp))
+            Text(source, style = MaterialTheme.typography.bodySmall, color = C.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        when (result) {
+            is ParseResult.Transaction -> {
+                val (label, counted) = when (result.kind) {
+                    TxnKind.DEBIT -> "Spent" to true
+                    TxnKind.CREDIT -> "Received" to true
+                    TxnKind.REFUND -> "Refund" to true
+                    TxnKind.CARD_BILL_PAYMENT -> "Card bill · not counted" to false
+                    TxnKind.SELF_TRANSFER -> "Own transfer · not counted" to false
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        listOfNotNull(
-                            result.counterparty,
-                            result.account?.let { "a/c …$it" },
-                            result.balance?.let { "bal ${money(it)}" },
-                        ).joinToString(" · ").ifEmpty { "—" },
-                        style = MaterialTheme.typography.bodySmall,
+                        (if (result.kind == TxnKind.CREDIT || result.kind == TxnKind.REFUND) "+" else "") + money(result.amount),
+                        style = MaterialTheme.typography.titleLarge.merge(Tnum),
+                        color = when {
+                            !counted -> C.ink2
+                            result.kind == TxnKind.DEBIT -> C.ink
+                            else -> C.goodText
+                        },
                     )
+                    Spacer(Modifier.width(10.dp))
+                    Pill(label + if (result.upiLite) " · UPI Lite" else "")
                 }
-                is ParseResult.Ignored -> Text("Ignored: ${result.reason.label}", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                Text(
+                    listOfNotNull(
+                        result.counterparty,
+                        result.account?.let { "a/c …$it" },
+                        result.balance?.let { "bal ${money(it)}" },
+                    ).joinToString(" · ").ifEmpty { "No payee or account in the message" },
+                    style = MaterialTheme.typography.bodyMedium, color = C.ink2,
+                )
             }
-            if (open) {
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Text(text, style = MaterialTheme.typography.bodySmall)
-                action?.let { (label, onClick) ->
-                    OutlinedButton(onClick = onClick, modifier = Modifier.padding(top = 6.dp)) { Text(label) }
-                }
-            }
+            is ParseResult.Ignored -> Text("Skipped: ${result.reason.label}", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
+        }
+        if (highlight != null) StatusMark(StatusLevel.WARNING, highlight)
+        if (open) {
+            Text(
+                text, style = MaterialTheme.typography.bodySmall, color = C.ink,
+                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(C.surface2).padding(12.dp),
+            )
+            action?.let { (label, onClick) -> OutlineButton(label, onClick) }
         }
     }
 }
@@ -335,30 +234,18 @@ private fun MessageRow(
 // ------------------------------------------------------------------ Senders
 
 @Composable
-fun SendersScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues) {
-    LazyColumn(Modifier.padding(pad).padding(horizontal = 12.dp)) {
-        item {
-            Section("Business senders in your inbox") {
-                Text(
-                    "Tick the senders that are your banks/cards. Senders near the top send transaction-like " +
-                        "messages. A sender ending in -P is promotional and is always ignored.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (s.senders.isEmpty()) Text("Scan the inbox first (Setup tab).")
-            }
-        }
-        items(s.senders, key = { it.header }) { h ->
-            Row(
-                Modifier.fillMaxWidth().clickable { vm.toggleHeader(h.header) }.padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = h.inBankList, onCheckedChange = { vm.toggleHeader(h.header) })
-                Column(Modifier.weight(1f)) {
-                    Text("${h.header}  (${h.category.name.lowercase()})", fontWeight = FontWeight.Medium)
-                    Text(
-                        "${h.total} messages · ${h.transactionLike} look like transactions",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+fun SendersPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onToggle: (String) -> Unit) {
+    SettingsPage("Senders", pad, onBack, intro = "Tick your banks and cards. Senders ending in -P are ads and always skipped.") {
+        if (s.senders.isEmpty()) item { AppCard { EmptyState("", "No senders yet", "Read your SMS first.") } }
+        else item {
+            RowsCard {
+                s.senders.forEachIndexed { i, h ->
+                    if (i > 0) RowDivider()
+                    CheckRow(
+                        h.header,
+                        "${h.total} messages · ${h.transactionLike} transaction-like · ${h.category.name.lowercase()}",
+                        h.inBankList,
+                    ) { onToggle(h.header) }
                 }
             }
         }
@@ -368,42 +255,45 @@ fun SendersScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues) {
 // ------------------------------------------------------------------ Notifications
 
 @Composable
-fun NotificationsScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, openListenerSettings: () -> Unit) {
+fun NotificationLogPage(
+    s: UiState,
+    pad: PaddingValues,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onClear: () -> Unit,
+    onOpenListenerSettings: () -> Unit,
+) {
     val txns = s.notifs.filter { it.result is ParseResult.Transaction }
     val only = txns.filter { it.notificationOnly }
-    LazyColumn(Modifier.padding(pad).padding(horizontal = 12.dp)) {
+    val onlySpent = only.sumOf { (it.result as? ParseResult.Transaction)?.takeIf { t -> t.outflow }?.amount ?: 0.0 }
+    SettingsPage("Notification log", pad, onBack, intro = "Payment notifications from UPI and bank apps, compared with SMS.") {
+        if (!s.listenerEnabled) item {
+            Callout(
+                "Notification access is off", "Nothing is being logged.",
+                action = "Turn on", onAction = onOpenListenerSettings,
+                modifier = Modifier.padding(bottom = 16.dp),
+            )
+        }
         item {
-            Section("Notification logger") {
-                if (!s.listenerEnabled) {
-                    Text("Notification access is OFF, so nothing is being logged.")
-                    Button(onClick = openListenerSettings) { Text("Turn on notification access") }
-                } else {
-                    Text("Logging notifications that mention money. Leave it running ~2 weeks, then compare.")
-                }
-                Text("${s.notifs.size} money notifications logged · ${txns.size} parsed as transactions")
-                Text("Also seen as SMS: ${txns.size - only.size}")
-                Text(
-                    "Only in notifications: ${only.size} (${money(only.filter { it.result.let { r -> r is ParseResult.Transaction && r.outflow } }.sumOf { (it.result as ParseResult.Transaction).amount })} spent)",
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "\"Only in notifications\" = what notifications add on top of SMS. Scan the SMS inbox first so the comparison is up to date.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Row {
-                    OutlinedButton(onClick = vm::loadNotifications) { Text("Refresh") }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = vm::clearNotifications) { Text("Clear log") }
+            AppCard(padding = 16.dp) {
+                KeyValue("Logged", s.notifs.size.toString())
+                KeyValue("Read as transactions", txns.size.toString())
+                KeyValue("Also seen as SMS", (txns.size - only.size).toString())
+                KeyValue("Only in notifications", "${only.size} · ${money(onlySpent)}")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    OutlineButton("Refresh", onRefresh, Modifier.weight(1f))
+                    OutlineButton("Clear log", onClear, Modifier.weight(1f), ink = C.criticalText)
                 }
             }
         }
+        item { Spacer(Modifier.height(8.dp)) }
         items(s.notifs, key = { it.n.id }) { r ->
             MessageRow(
                 time = r.n.timeMillis,
                 source = appName(r.n.pkg) + if (r.n.fromSmsApp) " (SMS app)" else "",
                 text = r.n.title + "\n" + r.n.text,
                 result = r.result,
-                highlight = r.notificationOnly,
+                highlight = if (r.notificationOnly) "Only in notifications" else null,
             )
         }
     }

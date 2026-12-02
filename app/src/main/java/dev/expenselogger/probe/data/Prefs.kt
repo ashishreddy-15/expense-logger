@@ -2,6 +2,7 @@ package dev.expenselogger.probe.data
 
 import android.content.Context
 import androidx.core.content.edit
+import dev.expenselogger.probe.insights.BudgetSettings
 import dev.expenselogger.probe.parser.Senders
 
 /** Small settings store. Everything stays on the phone. */
@@ -39,4 +40,48 @@ class Prefs(context: Context) {
     var scanDays: Int
         get() = sp.getInt("days", 90)
         set(v) = sp.edit { putInt("days", v) }
+
+    var budget: BudgetSettings
+        get() = BudgetSettings(
+            monthlyBudget = sp.getFloat("budget", 0f).toDouble().takeIf { it > 0 },
+            periodStartDay = sp.getInt("period_start", 1),
+            monthlyIncome = sp.getFloat("income", 0f).toDouble().takeIf { it > 0 },
+            hoursPerMonth = sp.getFloat("hours", 176f).toDouble(),
+        )
+        set(v) = sp.edit {
+            putFloat("budget", (v.monthlyBudget ?: 0.0).toFloat())
+            putInt("period_start", v.periodStartDay.coerceIn(1, 28))
+            putFloat("income", (v.monthlyIncome ?: 0.0).toFloat())
+            putFloat("hours", v.hoursPerMonth.toFloat())
+        }
+
+    /** Post a notification with today's position each time a debit SMS arrives. */
+    var nudges: Boolean
+        get() = sp.getBoolean("nudges", false)
+        set(v) = sp.edit { putBoolean("nudges", v) }
+
+    /** Evening check-in, morning brief and weekly recap. Times are minutes after midnight. */
+    var reminders: ReminderSettings
+        get() = ReminderSettings(
+            dailyReview = sp.getBoolean("r_daily", true),
+            dailyReviewAt = sp.getInt("r_daily_at", 21 * 60),
+            morningBrief = sp.getBoolean("r_morning", false),
+            morningBriefAt = sp.getInt("r_morning_at", 9 * 60),
+            weeklyRecap = sp.getBoolean("r_weekly", true),
+        )
+        set(v) = sp.edit {
+            putBoolean("r_daily", v.dailyReview); putInt("r_daily_at", v.dailyReviewAt)
+            putBoolean("r_morning", v.morningBrief); putInt("r_morning_at", v.morningBriefAt)
+            putBoolean("r_weekly", v.weeklyRecap)
+        }
 }
+
+data class ReminderSettings(
+    val dailyReview: Boolean = true,
+    /** Minutes after midnight, default 21:00. */
+    val dailyReviewAt: Int = 21 * 60,
+    val morningBrief: Boolean = false,
+    val morningBriefAt: Int = 9 * 60,
+    /** Sunday, at the daily-review time. */
+    val weeklyRecap: Boolean = true,
+)

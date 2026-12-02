@@ -9,26 +9,44 @@ and never dismisses or changes notifications.
 ## Build & install
 
 ```sh
-./gradlew assembleDebug            # APK: app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest        # parser tests
+./gradlew assembleRelease          # optimised (R8), smooth: app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
+./gradlew assembleDebug            # debug build (slower UI): app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest        # unit + screenshot tests
 ```
 
 Phone: enable *Developer options → USB debugging*, then connect by USB (or `adb pair` for
 wireless debugging). Installing over ADB also avoids Android's "restricted settings" block on
 notification access for side-loaded apps.
 
+## The app
+
+Kept small on purpose: each screen answers one question without scrolling. Read at the top, act at the bottom: navigation (Today · Month · Settings) and actions sit in the thumb zone, and you can swipe between Today and Month.
+
+- **Today**: what's left to spend today, and what today's spending does to tomorrow's limit. Today's payments. A bottom dock holds the day's one action, **Review today**, plus **+ Cash** for spends with no SMS.
+- **Month**: where you'll land at this pace, what you marked "not worth it", and where the money went (top categories, optional limits).
+- **Review** (from Today or the evening notification): one payment per screen, "Regret" or "Worth it". Category is optional and filled in automatically for payees you've sorted before.
+- **Settings** (bottom bar): budget, categories, reminders, payment alerts, accounts & SIMs, permissions, data & diagnostics (SMS log, senders, notification log, CSV export), privacy.
+
+Notifications (optional, in Settings):
+
+- **After every payment**: "₹349 at Swiggy · ₹380 left for today · Tomorrow's limit drops to ₹891".
+- **Evening check-in** (default 9 PM): "Today ₹1,240 across 6 payments · 4 to rate: worth it or regret?".
+- **Weekly recap** (Sunday): this week vs a usual week, top category, regrets.
+
+Screenshot tests (`*ScreenshotTest`) render every screen with synthetic data to `app/build/screenshots/`.
+
 ## Using it
 
-1. **Setup tab**: allow SMS and SIM access. Optionally turn on notification access and the battery
+1. **Settings**: set a monthly budget (and the day your budget month starts, e.g. salary day). Allow SMS and SIM access. Optionally turn on notification access and the battery
    exemption. Tick SIMs (none ticked = all), enter the last 4 digits of your accounts and cards,
    pick how far back to scan, then press **Scan**.
-2. **Senders tab**: tick any of your bank or card senders that are missing (the most transaction-like
+2. **Settings → Data & diagnostics → Senders**: tick any of your bank or card senders that are missing (the most transaction-like
    senders are listed first). Anything ending in `-P` is promotional and always ignored.
-3. **SMS tab**: totals, why messages were ignored, and the **balance check**. A red gap means money
+3. **… → SMS log**: totals, why messages were ignored, and the **balance check**. A red gap means money
    left an account with no SMS explaining it.
-4. **Notifs tab**: leave it running about 2 weeks. *Only in notifications* is what notifications add on top of SMS.
-5. **Export CSV** (SMS tab) saves two files to Downloads. Compare them with your bank statement and mark:
+4. **… → Notification log**: leave it running about 2 weeks. *Only in notifications* is what notifications add on top of SMS.
+5. **Export CSV** (Data & diagnostics) saves two files to Downloads. Compare them with your bank statement and mark:
    - missed: in the statement, not in the app
    - false: in the app, not a real spend
    - wrong: wrong amount or wrong type

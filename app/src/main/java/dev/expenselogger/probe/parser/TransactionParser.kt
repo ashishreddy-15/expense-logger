@@ -103,7 +103,7 @@ object TransactionParser {
         I,
     )
     private val debitVerb = Regex(
-        """\b(?:debited|spent|paid|sent|withdrawn|withdrawal|purchase[d]?|deducted|charged|dr\b\.?|txn of|transaction of|money transfer|transferred to|trf to)""",
+        """\b(?:debited|spent|paid|sent|withdrawn|withdrawal|purchase[d]?|deducted|charged|dr\b\.?|txn of|txn\s*(?:rs\.?|inr|₹)|transaction of|money transfer|transferred to|trf to)""",
         I,
     )
     private val creditVerb = Regex(
@@ -128,9 +128,10 @@ object TransactionParser {
     )
 
     private const val PARTY = """([A-Za-z0-9][\w&'.\-*/@ ]{1,40}?)"""
-    private const val END = """\s*(?:\bon\b|\bvia\b|\busing\b|\bref|\bupi\b|\brefno|\btxn|\bavl|\bfrom\b|[.,;(]|$)"""
+    private const val END = """\s*(?:\bon\b|\bvia\b|\bby\b|\busing\b|\bref|\bupi\b|\brefno|\btxn|\bavl|\bfrom\b|[.,;(]|$)"""
     private val debitParties = listOf(
-        Regex("""\bat\s+$PARTY$END""", I),
+        // "At *1234@okbank": masked UPI IDs start with '*'.
+        Regex("""\bat\s+(\*?[A-Za-z0-9][\w&'.\-*/@ ]{1,40}?)$END""", I),
         Regex("""\b(?:trf to|transfer(?:red)? to|paid to|sent to|to vpa|to)\s+$PARTY$END""", I),
         Regex(""";\s*$PARTY\s+credited""", I),
         Regex("""\binfo[:\s]+([^.]{2,40})""", I),
@@ -140,7 +141,7 @@ object TransactionParser {
         Regex("""\binfo[:\s]+([^.]{2,40})""", I),
     )
     private val notAParty = Regex(
-        """^(?:your|you|a/?c|acct|account|the|block|hdfc bank a/?c|.*\b(?:a/?c|acct|account)\b.*|\d{10}|call.*|sms.*)$""",
+        """^(?:na|n/a|your|you|a/?c|acct|account|the|block|hdfc bank a/?c|.*\b(?:a/?c|acct|account)\b.*|\d{10}|call.*|sms.*)$""",
         I,
     )
 

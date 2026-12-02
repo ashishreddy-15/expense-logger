@@ -1,0 +1,59 @@
+package dev.expenselogger.probe.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Today, Month and Review at a real phone size (411 x 891 dp). The goal is that the important
+ * part of each screen fits without scrolling, so anything cut off at the bottom is a finding.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+class MainScreensScreenshotTest {
+    private val pad = PaddingValues()
+
+    private fun shot(name: String, dark: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+        captureRoboImage("build/screenshots/$name.png") {
+            AppTheme(dark = dark) { Column(Modifier.fillMaxSize().background(C.background)) { content() } }
+        }
+
+    @Composable
+    private fun androidx.compose.foundation.layout.ColumnScope.Tabbed(tab: Tab, content: @Composable () -> Unit) {
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { content() }
+        BottomBar(tab) {}
+    }
+
+    @Test fun todayOverLight() = shot("main-today-over-light") { Tabbed(Tab.TODAY) { TodayContent(SampleData.state(), pad, TodayActions()) } }
+    @Test fun todayOverDark() = shot("main-today-over-dark", dark = true) { Tabbed(Tab.TODAY) { TodayContent(SampleData.state(), pad, TodayActions()) } }
+    @Test fun todayUnderLight() = shot("main-today-under-light") { Tabbed(Tab.TODAY) { TodayContent(SampleData.state(budget = 80_000.0), pad, TodayActions()) } }
+    @Test fun todayPickedDay() = shot("main-today-picked-light") {
+        val st = SampleData.state()
+        Tabbed(Tab.TODAY) { TodayContent(st, pad, TodayActions(), initialDay = st.report!!.today.minusDays(2)) }
+    }
+    @Test fun todayNoBudget() = shot("main-today-nobudget-light") { Tabbed(Tab.TODAY) { TodayContent(SampleData.state(budget = null), pad, TodayActions()) } }
+    @Test fun todayNoSms() = shot("main-today-nosms-light") { Tabbed(Tab.TODAY) { TodayContent(SampleData.state().copy(hasSms = false), pad, TodayActions()) } }
+
+    @Test fun monthLight() = shot("main-month-light") { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(), pad, MonthActions()) } }
+    @Test fun monthDark() = shot("main-month-dark", dark = true) { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(), pad, MonthActions()) } }
+    @Test fun monthNoBudget() = shot("main-month-nobudget-light") { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(budget = null), pad, MonthActions()) } }
+
+    @Test fun reviewLight() = shot("main-review-light") { ReviewContent(SampleData.state(), pad, ReviewActions()) }
+    @Test fun reviewDark() = shot("main-review-dark", dark = true) { ReviewContent(SampleData.state(), pad, ReviewActions()) }
+    @Test fun reviewDone() {
+        val s = SampleData.state()
+        val today = s.report!!.today
+        val all = reviewQueue(s.payments, today).map { it.id }.toSet()
+        shot("main-review-done-light") { ReviewContent(s, pad, ReviewActions(), initialHandled = all) }
+    }
+}
