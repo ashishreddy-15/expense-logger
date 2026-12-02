@@ -1,0 +1,333 @@
+package dev.expenselogger.probe.parser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The messages below are SYNTHETIC: written to resemble common Indian bank alert formats,
+ * not copied from real messages. Replace or extend them with (anonymised) samples from
+ * your own inbox; that is the real accuracy test.
+ */
+class TransactionParserTest {
+
+    private val cfg = ParserConfig()
+
+    private fun txn(sender: String, body: String, config: ParserConfig = cfg): ParseResult.Transaction {
+        val r = TransactionParser.parseSms(sender, body, config)
+        assertTrue("Expected a transaction but got $r for: $body", r is ParseResult.Transaction)
+        return r as ParseResult.Transaction
+    }
+
+    private fun ignored(sender: String, body: String, config: ParserConfig = cfg): IgnoreReason {
+        val r = TransactionParser.parseSms(sender, body, config)
+        assertTrue("Expected ignored but got $r for: $body", r is ParseResult.Ignored)
+        return (r as ParseResult.Ignored).reason
+    }
+
+    // ---------- Senders ----------
+
+    @Test fun senderHeaderWithSuffix() {
+        val s = Senders.classify("JX-HDFCBK-S")
+        assertEquals(SenderKind.BUSINESS, s.kind)
+        assertEquals("HDFCBK", s.header)
+        assertEquals(HeaderCategory.SERVICE, s.category)
+    }
+
+    @Test fun senderVariants() {
+        assertEquals("ICICIT", Senders.classify("VM-ICICIT").header)
+        assertEquals("SBIUPI", Senders.classify("SBIUPI").header)
+        assertEquals(SenderKind.PERSONAL_NUMBER, Senders.classify("+919876543210").kind)
+        assertEquals(SenderKind.OTHER, Senders.classify("56767").kind)
+        assertEquals(HeaderCategory.PROMOTIONAL, Senders.classify("AD-MYNTRA-P").category)
+    }
+
+    // ---------- Debits ----------
+
+    @Test fun upiSentStyle() {
+        val t = txn(
+            "JD-HDFCBK-S",
+            "Sent Rs.250.00\nFrom HDFC Bank A/C *1234\nTo SHARMA TEA STALL\nOn 01/12/26\nRef 634512987654\nNot You?\nCall 18002586161/SMS BLOCK UPI to 7308080808",
+        )
+        assertEquals(TxnKind.DEBIT, t.kind)
+        assertEquals(250.0, t.amount, 0.001)
+        assertEquals("1234", t.account)
+        assertEquals("SHARMA TEA STALL", t.counterparty)
+        assertEquals("634512987654", t.reference)
+        assertTrue(t.outflow)
+    }
+
+    @Test fun debitedByWithoutCurrencySymbol() {
+        val t = txn(
+            "AX-SBIUPI-S",
+            "Dear UPI user A/C X5678 debited by 120.0 on date 01Dec26 trf to SWIGGY Refno 634500011122. If not u? call 1800111109. -SBI",
+        )
+        assertEquals(TxnKind.DEBIT, t.kind)
+        assertEquals(120.0, t.amount, 0.001)
+        assertEquals("5678", t.account)
+        assertEquals("SWIGGY", t.counterparty)
+    }
+
+    @Test fun debitThenCreditedToMerchant() {
+        val t = txn(
+            "VM-ICICIT-S",
+            "ICICI Bank Acct XX321 debited for Rs 499.00 on 01-Dec-26; ZOMATO LTD credited. UPI:634599988877. Call 18002662 for dispute. SMS BLOCK 321 to 9215676766.",
+        )
+        assertEquals(TxnKind.DEBIT, t.kind)
+        assertEquals(499.0, t.amount, 0.001)
+        assertEquals("321", t.account)
+        assertEquals("ZOMATO LTD", t.counterparty)
+    }
+
+    @Test fun cardSpendWithAvailableLimit() {
+        val t = txn(
+            "BZ-HDFCBK-T",
+            "Spent Rs.1,299.00 On HDFC Bank Card 9876 At AMAZON PAY INDIA On 2026-12-01:10:15:22. Avl Lmt Rs.45,201.00. Not You? Call 18002586161",
+        )
+        assertEquals(TxnKind.DEBIT, t.kind)
+        assertEquals(1299.0, t.amount, 0.001)
+        assertEquals("9876", t.account)
+        assertEquals("AMAZON PAY INDIA", t.counterparty)
+        assertEquals(45201.0, t.availableLimit!!, 0.001)
+    }
+
+    @Test fun atmWithdrawalWithBalance() {
+        val t = txn(
+            "AD-AXISBK-S",
+            "INR 2,000.00 withdrawn from A/c no. XX4455 at ATM AXIS KORAMANGALA on 01-12-2026 18:02. Avl Bal INR 12,345.67",
+        )
+        assertEquals(TxnKind.DEBIT, t.kind)
+        assertEquals(2000.0, t.amount, 0.001)
+        assertEquals("4455", t.account)
+        assertEquals(12345.67, t.balance!!, 0.001)
+    }
+
+    @Test fun balanceIsNotMistakenForAmount() {
+        val t = txn(
+            "AD-KOTAKB-S",
+            "Avl Bal Rs 8,000.00 in A/c XX7788 after Rs 150.00 debited on 01-12-26 to VPA chai@ybl",
+        )
+        assertEquals(150.0, t.amount, 0.001)
+        assertEquals(8000.0, t.balance!!, 0.001)
+    }
+
+    // ---------- Credits, refunds, non-spending ----------
+
+    @Test fun credit() {
+        val t = txn(
+            "VM-ICICIT-S",
+            "Dear Customer, Acct XX321 is credited with Rs 5,000.00 on 01-Dec-26 from RAHUL K. UPI:634511122233-ICICI Bank.",
+        )
+        assertEquals(TxnKind.CREDIT, t.kind)
+        assertEquals(5000.0, t.amount, 0.001)
+        assertEquals("RAHUL K", t.counterparty)
+    }
+
+    @Test fun refund() {
+        val t = txn(
+            "JD-HDFCBK-S",
+            "Rs.499.00 refunded to your HDFC Bank A/c XX1234 by ZOMATO on 02-12-26. Ref 634599988877",
+        )
+        assertEquals(TxnKind.REFUND, t.kind)
+        assertTrue(!t.outflow)
+    }
+
+    @Test fun reversalOfFailedTxnCountsAsRefund() {
+        val t = txn(
+            "AX-SBIUPI-S",
+            "Your failed UPI txn of Rs 300.00 has been reversed and credited to A/c X5678 on 01Dec26. -SBI",
+        )
+        assertEquals(TxnKind.REFUND, t.kind)
+    }
+
+    @Test fun cardBillPaymentReceived() {
+        val t = txn(
+            "BZ-HDFCBK-T",
+            "Payment of Rs 15,000.00 received towards your HDFC Bank Credit Card ending 9876 on 01-12-26. Thank you.",
+        )
+        assertEquals(TxnKind.CARD_BILL_PAYMENT, t.kind)
+    }
+
+    @Test fun cardBillPaidFromBank() {
+        val t = txn(
+            "AD-AXISBK-S",
+            "INR 15,000.00 debited from A/c no. XX4455 on 01-12-2026 towards credit card bill payment. Avl Bal INR 3,000.00",
+        )
+        assertEquals(TxnKind.CARD_BILL_PAYMENT, t.kind)
+    }
+
+    @Test fun selfTransfer() {
+        val config = ParserConfig(myAccounts = setOf("1234", "4455"))
+        val t = txn(
+            "JD-HDFCBK-S",
+            "Rs.10,000.00 debited from A/c XX1234 on 01-12-26 and credited to A/c XX4455 (IMPS Ref 634500099988).",
+            config,
+        )
+        assertEquals(TxnKind.SELF_TRANSFER, t.kind)
+    }
+
+    @Test fun selfTransferByLearnedPayeeName() {
+        // Only the sending side names the transfer, and it names a person (you), not an account.
+        val body = "Sent Rs.5,000.00\nFrom HDFC Bank A/C *1234\nTo RAVI KUMAR S\nOn 01/12/26\nRef 634512900001"
+        assertEquals(TxnKind.DEBIT, txn("JD-HDFCBK-S", body).kind)
+        val learned = ParserConfig(selfPayees = setOf(TransactionParser.normalizePayee("Ravi Kumar S")))
+        assertEquals(TxnKind.SELF_TRANSFER, txn("JD-HDFCBK-S", body, learned).kind)
+    }
+
+    @Test fun learnedPayeeNeedsExactMatch() {
+        val learned = ParserConfig(selfPayees = setOf("ravi kumar s"))
+        val t = txn("JD-HDFCBK-S", "Sent Rs.300.00 From HDFC Bank A/C *1234 To RAVI KUMAR S STORES On 01/12/26 Ref 634512900002", learned)
+        assertEquals(TxnKind.DEBIT, t.kind)
+    }
+
+    @Test fun selfTransferByUpiId() {
+        val learned = ParserConfig(selfPayees = setOf("ravi.k@oksbi"))
+        val t = txn(
+            "AX-SBIUPI-S",
+            "Dear UPI user A/C X5678 debited by 2000.0 on date 01Dec26 trf to RAVI.K@OKSBI Refno 634500011199. -SBI",
+            learned,
+        )
+        assertEquals(TxnKind.SELF_TRANSFER, t.kind)
+    }
+
+    @Test fun selfTransferByKeyword() {
+        val t = txn(
+            "AD-AXISBK-S",
+            "INR 3,000.00 debited from A/c no. XX4455 on 01-12-2026 via IMPS to SELF. Avl Bal INR 9,000.00",
+        )
+        assertEquals(TxnKind.SELF_TRANSFER, t.kind)
+        assertTrue(t.outflow)
+    }
+
+    @Test fun pairedDebitAndCreditAcrossOwnAccounts() {
+        val mine = setOf("1234", "5678")
+        val d = txn("JD-HDFCBK-S", "Sent Rs.5,000.00 From HDFC Bank A/C *1234 To RAVI KUMAR S On 01/12/26 Ref 634512900001")
+        val c = txn("AX-SBIUPI-S", "Dear SBI UPI User, ur A/c X5678 credited by Rs5000 on 01Dec26 by RAVI KUMAR S (Ref no 634512900001)")
+        val spend = txn("JD-HDFCBK-S", "Sent Rs.5,000.00 From HDFC Bank A/C *1234 To LANDLORD On 05/12/26 Ref 634512900003")
+        val paired = Analysis.pairedSelfTransfers(
+            listOf(seen(1, 0, d), seen(2, 3, c), seen(3, 6000, spend)),
+            mine,
+        )
+        assertEquals(setOf(1L, 2L), paired)
+        // Without your account list nothing is paired (too easy to pair a spend with an unrelated credit).
+        assertTrue(Analysis.pairedSelfTransfers(listOf(seen(1, 0, d), seen(2, 3, c)), emptySet()).isEmpty())
+    }
+
+    @Test fun upiLiteSummaryIsFlagged() {
+        val t = txn(
+            "AX-SBIUPI-S",
+            "UPI Lite: Rs 230.00 debited from your UPI Lite balance for 4 txns on 01Dec26. Lite Bal Rs 270.00 -SBI",
+        )
+        assertTrue(t.upiLite)
+    }
+
+    // ---------- Things that must be ignored ----------
+
+    @Test fun ignoresPersonal() {
+        assertEquals(IgnoreReason.PERSONAL_NUMBER, ignored("+919876543210", "Bro sent Rs 500 for dinner"))
+    }
+
+    @Test fun ignoresPromotionalHeader() {
+        assertEquals(
+            IgnoreReason.PROMOTIONAL_HEADER,
+            ignored("AD-HDFCBK-P", "Get Rs 5,00,000 pre-approved personal loan. Apply now!"),
+        )
+    }
+
+    @Test fun ignoresUnknownBrand() {
+        assertEquals(
+            IgnoreReason.NOT_BANK_SENDER,
+            ignored("VM-SWIGGY-S", "Your order of Rs 349 has been paid. Enjoy your meal!"),
+        )
+    }
+
+    @Test fun ignoresOtp() {
+        assertEquals(
+            IgnoreReason.OTP,
+            ignored("JD-HDFCBK-T", "OTP for txn of Rs 2,499.00 at FLIPKART on card ending 9876 is 482913. Valid for 5 mins. Do not share."),
+        )
+    }
+
+    @Test fun ignoresFutureDebit() {
+        assertEquals(
+            IgnoreReason.REMINDER_OR_REQUEST,
+            ignored("AD-AXISBK-S", "Rs 649.00 will be debited from A/c XX4455 on 03-12-26 towards NETFLIX mandate. To cancel visit..."),
+        )
+    }
+
+    @Test fun ignoresCardDue() {
+        assertEquals(
+            IgnoreReason.REMINDER_OR_REQUEST,
+            ignored("BZ-HDFCBK-T", "Total Amt Due Rs 18,250.00, Min Amt Due Rs 920.00 for Card 9876 is due on 15-12-26."),
+        )
+    }
+
+    @Test fun ignoresCollectRequest() {
+        assertEquals(
+            IgnoreReason.REMINDER_OR_REQUEST,
+            ignored("AX-SBIUPI-S", "RAVI has requested money Rs 1,000 from you on UPI. Ignore if not known."),
+        )
+    }
+
+    @Test fun ignoresFailed() {
+        assertEquals(
+            IgnoreReason.FAILED,
+            ignored("VM-ICICIT-S", "Txn of Rs 899.00 on ICICI Card XX111 at MYNTRA declined due to insufficient limit."),
+        )
+    }
+
+    @Test fun ignoresMarketingFromBankServiceHeader() {
+        assertEquals(
+            IgnoreReason.MARKETING,
+            ignored("JD-HDFCBK-S", "Exclusive offer! Get 10% cashback up to Rs 500 on your HDFC Bank Credit Card at Myntra."),
+        )
+    }
+
+    @Test fun ignoresBalanceEnquiry() {
+        assertEquals(
+            IgnoreReason.NO_DIRECTION,
+            ignored("AD-AXISBK-S", "Balance in A/c XX4455 as on 01-12-26 is INR 12,345.67"),
+        )
+    }
+
+    @Test fun ignoresAccountNotMine() {
+        val config = ParserConfig(myAccounts = setOf("1234"))
+        assertEquals(
+            IgnoreReason.NOT_MY_ACCOUNT,
+            ignored("AD-AXISBK-S", "INR 500.00 debited from A/c no. XX4455 on 01-12-2026.", config),
+        )
+    }
+
+    // ---------- Analysis ----------
+
+    private fun seen(id: Long, minute: Long, t: ParseResult.Transaction) = SeenTxn(id, minute * 60_000, "sms", t)
+
+    @Test fun balanceGapDetectsMissedSpend() {
+        val a = txn("AD-AXISBK-S", "INR 100.00 debited from A/c XX4455. Avl Bal INR 1,000.00")
+        // Between these two alerts, Rs 80 left with no message (e.g. a small UPI payment).
+        val b = txn("AD-AXISBK-S", "INR 200.00 debited from A/c XX4455. Avl Bal INR 720.00")
+        val gaps = Analysis.balanceGaps(listOf(seen(1, 1, a), seen(2, 60, b)))
+        assertEquals(1, gaps.size)
+        assertEquals(-80.0, gaps[0].unexplained, 0.001)
+    }
+
+    @Test fun balanceGapNoneWhenConsistent() {
+        val a = txn("AD-AXISBK-S", "INR 100.00 debited from A/c XX4455. Avl Bal INR 1,000.00")
+        val c = txn("AD-AXISBK-S", "INR 50.00 credited to A/c XX4455. Avl Bal INR 1,050.00")
+        val b = txn("AD-AXISBK-S", "INR 200.00 debited from A/c XX4455. Avl Bal INR 850.00")
+        assertTrue(Analysis.balanceGaps(listOf(seen(1, 1, a), seen(2, 5, c), seen(3, 60, b))).isEmpty())
+    }
+
+    @Test fun notificationOnlyMatching() {
+        val sms = txn("JD-HDFCBK-S", "Sent Rs.250.00 From HDFC Bank A/C *1234 To X On 01/12/26 Ref 111111111")
+        val sameNotif = TransactionParser.parseContent("Rs 250.00 debited from A/c XX1234 to X") as ParseResult.Transaction
+        val extraNotif = TransactionParser.parseContent("₹40 paid to Chai Point from A/c XX1234") as ParseResult.Transaction
+        assertNotNull(extraNotif)
+        val only = Analysis.notificationOnly(
+            notifications = listOf(seen(10, 2, sameNotif), seen(11, 30, extraNotif)),
+            sms = listOf(seen(1, 1, sms)),
+        )
+        assertEquals(setOf(11L), only)
+    }
+}

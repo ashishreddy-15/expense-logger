@@ -1,0 +1,288 @@
+package dev.expenselogger.probe.parser
+
+/** What a message means for your spending. */
+enum class TxnKind {
+    /** Money left one of your accounts/cards: counts as spending. */
+    DEBIT,
+    /** Money came in (salary, someone paid you). */
+    CREDIT,
+    /** Money came back for an earlier spend: reduces spending. */
+    REFUND,
+    /** Paying a credit-card bill: NOT spending (the card spends were already counted). */
+    CARD_BILL_PAYMENT,
+    /** Between two of your own accounts: NOT spending. */
+    SELF_TRANSFER,
+}
+
+enum class IgnoreReason(val label: String) {
+    PERSONAL_NUMBER("From a phone number"),
+    PROMOTIONAL_HEADER("Promotional sender (-P)"),
+    NOT_BANK_SENDER("Sender not in bank list"),
+    OTP("OTP / verification code"),
+    REMINDER_OR_REQUEST("Reminder, due notice or payment request"),
+    FAILED("Failed / declined"),
+    MARKETING("Offer / marketing"),
+    NO_AMOUNT("No amount found"),
+    NO_DIRECTION("Amount but no debit/credit verb"),
+    NOT_MY_ACCOUNT("Account not in your list"),
+}
+
+sealed interface ParseResult {
+    data class Transaction(
+        val kind: TxnKind,
+        val amount: Double,
+        /** True if money left the account/card named in [account]. */
+        val outflow: Boolean,
+        /** Masked account/card digits as written in the message, e.g. "1234". */
+        val account: String?,
+        val counterparty: String?,
+        /** Bank balance after the transaction, if the message states it. */
+        val balance: Double?,
+        /** Card available limit after the transaction, if stated. */
+        val availableLimit: Double?,
+        val reference: String?,
+        val upiLite: Boolean,
+    ) : ParseResult
+
+    data class Ignored(val reason: IgnoreReason) : ParseResult
+}
+
+data class ParserConfig(
+    /** DLT headers (e.g. HDFCBK) whose messages are treated as bank alerts. */
+    val bankHeaders: Set<String> = Senders.DEFAULT_BANK_HEADERS,
+    /** Last digits of your own accounts and cards. Empty = accept every account. */
+    val myAccounts: Set<String> = emptySet(),
+    /**
+     * Payees that are really you: your name as banks print it, your UPI IDs, or any payee
+     * you marked as "own transfer" in the app. Money sent to them is not spending.
+     */
+    val selfPayees: Set<String> = emptySet(),
+)
+
+object TransactionParser {
+    private val I = setOf(RegexOption.IGNORE_CASE)
+
+    private const val NUM = """([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+    private val currencyAmount = Regex("""(?:rs\.?|inr|₹)\s*:?\s*$NUM""", I)
+    private val verbAmount = Regex(
+        """\b(?:debited|credited|deducted|withdrawn|spent|paid|sent|received|reversed|refunded)\s+(?:by|for|with|of)?\s*(?:rs\.?|inr|₹)?\s*$NUM""",
+        I,
+    )
+    private val amountBlockers = Regex("""(?:bal|balance|lmt|limit|avl|avbl|available|due)[\s.:-]*$""", I)
+
+    private val balance = Regex("""\bbal(?:ance)?\b[^0-9\-]{0,20}?(-?[0-9][0-9,]*(?:\.[0-9]{1,2})?)""", I)
+    private val limit = Regex("""\b(?:lmt|limit)\b[^0-9]{0,20}?$NUM""", I)
+
+    private val accountTagged = Regex(
+        """(?:a/?c|acct|account|card|ac)\b\.?\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?)?\s*[:\-]?\s*[xX*#.]*\s*([0-9]{3,6})\b""",
+        I,
+    )
+    private val accountMasked = Regex("""[xX*]{2,}([0-9]{3,6})\b""")
+
+    // An OTP keyword with no completed-transaction verb. Real alerts that say "never share
+    // your OTP" also say "debited"/"spent", so they are not caught here.
+    private val otpWord = Regex("""\b(?:otp|one[- ]time password|verification code|passcode)\b""", I)
+    private val hardFuture = Regex(
+        """will be debited|to be debited|would be debited|will be charged|pre-?debit|upcoming (?:payment|debit|emi)|has requested (?:money|payment|rs|inr|₹)|collect request|requested money|is requesting""",
+        I,
+    )
+    private val softDue = Regex(
+        """\bis due\b|\bdue (?:on|date|by)\b|(?:amt|amount) due|\bmin(?:imum)?\.? due|\bstatement\b|\breminder\b|mandate (?:is )?(?:created|registered|set ?up)""",
+        I,
+    )
+    private val failed = Regex(
+        """\b(?:failed|declined|unsuccessful|rejected|could not be (?:processed|completed)|not been processed|insufficient (?:funds|balance|bal))\b""",
+        I,
+    )
+    private val marketing = Regex(
+        """\b(?:offers?|cashback up to|pre-?approved|eligible|apply now|click here|congratulations|coupons?|discount|limited period|hurry|upgrade|instant loan|get up to|avail now|exclusive)\b""",
+        I,
+    )
+    private val strongPastVerb = Regex(
+        """\b(?:debited|credited|spent|withdrawn|deducted|reversed|refunded)\b""",
+        I,
+    )
+    private val debitVerb = Regex(
+        """\b(?:debited|spent|paid|sent|withdrawn|withdrawal|purchase[d]?|deducted|charged|dr\b\.?|txn of|transaction of|money transfer|transferred to|trf to)""",
+        I,
+    )
+    private val creditVerb = Regex(
+        """\b(?:credited|received|deposited|cr\b\.?|refund(?:ed)?|reversed|reversal)""",
+        I,
+    )
+    private val reversal = Regex("""\b(?:refunded|reversed|reversal|refund of)\b""", I)
+    private val refundWord = Regex("""\b(?:refund(?:ed)?|reversed|reversal|cashback)\b""", I)
+    private val cardBillPaid = Regex(
+        """(?:payment|pymt)[^.]{0,40}(?:received|credited|successful)[^.]{0,60}\bcard\b|\breceived\b[^.]{0,40}\b(?:payment|pymt)\b[^.]{0,40}\bcard\b|towards (?:your )?[^.]{0,30}credit card|\bcard\b[^.]{0,30}\b(?:payment|pymt)\b[^.]{0,20}\breceived""",
+        I,
+    )
+    private val cardBillDebit = Regex("""credit ?card (?:bill|payment|dues)|\bcc ?(?:bill|payment)\b|card bill""", I)
+    private val selfKeyword = Regex(
+        """\bto self\b|\bself[- ]?(?:transfer|trf|a/?c|account)\b|\bown (?:a/?c|acct|account)\b|\bwithin your (?:own )?accounts?\b""",
+        I,
+    )
+    private val upiLite = Regex("""\bupi ?lite\b""", I)
+    private val reference = Regex(
+        """(?:\bref(?:erence)?\.?\s*(?:no\.?|number|id)?|\brefno|\brrn|\bupi(?:\s*ref)?|\btxn\s*(?:id|no))[\s.:#/-]*([0-9]{6,})""",
+        I,
+    )
+
+    private const val PARTY = """([A-Za-z0-9][\w&'.\-*/@ ]{1,40}?)"""
+    private const val END = """\s*(?:\bon\b|\bvia\b|\busing\b|\bref|\bupi\b|\brefno|\btxn|\bavl|\bfrom\b|[.,;(]|$)"""
+    private val debitParties = listOf(
+        Regex("""\bat\s+$PARTY$END""", I),
+        Regex("""\b(?:trf to|transfer(?:red)? to|paid to|sent to|to vpa|to)\s+$PARTY$END""", I),
+        Regex(""";\s*$PARTY\s+credited""", I),
+        Regex("""\binfo[:\s]+([^.]{2,40})""", I),
+    )
+    private val creditParties = listOf(
+        Regex("""\b(?:from|by)\s+(?:vpa\s+)?$PARTY$END""", I),
+        Regex("""\binfo[:\s]+([^.]{2,40})""", I),
+    )
+    private val notAParty = Regex(
+        """^(?:your|you|a/?c|acct|account|the|block|hdfc bank a/?c|.*\b(?:a/?c|acct|account)\b.*|\d{10}|call.*|sms.*)$""",
+        I,
+    )
+
+    /** Full pipeline for an SMS: sender checks first, then message content. */
+    fun parseSms(address: String?, body: String, config: ParserConfig): ParseResult {
+        val sender = Senders.classify(address)
+        when (sender.kind) {
+            SenderKind.PERSONAL_NUMBER -> return ParseResult.Ignored(IgnoreReason.PERSONAL_NUMBER)
+            SenderKind.OTHER -> return ParseResult.Ignored(IgnoreReason.NOT_BANK_SENDER)
+            SenderKind.BUSINESS -> Unit
+        }
+        if (sender.category == HeaderCategory.PROMOTIONAL) {
+            return ParseResult.Ignored(IgnoreReason.PROMOTIONAL_HEADER)
+        }
+        if (sender.header !in config.bankHeaders) {
+            return ParseResult.Ignored(IgnoreReason.NOT_BANK_SENDER)
+        }
+        return parseContent(body, config.myAccounts, config.selfPayees)
+    }
+
+    /** Content-only parsing; also used for notifications, which have no SMS sender. */
+    fun parseContent(
+        rawBody: String,
+        myAccounts: Set<String> = emptySet(),
+        selfPayees: Set<String> = emptySet(),
+    ): ParseResult {
+        val body = rawBody.replace(Regex("""\s+"""), " ").trim()
+
+        val hasPastVerb = strongPastVerb.containsMatchIn(body)
+        if (otpWord.containsMatchIn(body) && !hasPastVerb) return ParseResult.Ignored(IgnoreReason.OTP)
+        if (hardFuture.containsMatchIn(body)) return ParseResult.Ignored(IgnoreReason.REMINDER_OR_REQUEST)
+        if (!hasPastVerb && softDue.containsMatchIn(body)) return ParseResult.Ignored(IgnoreReason.REMINDER_OR_REQUEST)
+        val isReversal = reversal.containsMatchIn(body)
+        if (failed.containsMatchIn(body) && !isReversal && !Regex("""\bcredited\b""", I).containsMatchIn(body)) {
+            return ParseResult.Ignored(IgnoreReason.FAILED)
+        }
+        if (!hasPastVerb && marketing.containsMatchIn(body)) return ParseResult.Ignored(IgnoreReason.MARKETING)
+
+        val amount = findAmount(body) ?: return ParseResult.Ignored(IgnoreReason.NO_AMOUNT)
+
+        val accounts = findAccounts(body)
+        val account = when {
+            myAccounts.isEmpty() -> accounts.firstOrNull()
+            else -> accounts.firstOrNull { a -> myAccounts.any { matchesAccount(it, a) } }
+        }
+        if (myAccounts.isNotEmpty() && account == null) {
+            return ParseResult.Ignored(IgnoreReason.NOT_MY_ACCOUNT)
+        }
+
+        val billPaidToCard = cardBillPaid.containsMatchIn(body)
+        val rawDirection = if (billPaidToCard || isReversal) TxnKind.CREDIT
+        else direction(body) ?: return ParseResult.Ignored(IgnoreReason.NO_DIRECTION)
+        val kind = (if (billPaidToCard) TxnKind.CARD_BILL_PAYMENT else rawDirection).let { k ->
+            val ownCount = accounts.map { a -> myAccounts.firstOrNull { matchesAccount(it, a) } }
+                .filterNotNull().distinct().size
+            when {
+                k == TxnKind.DEBIT && cardBillDebit.containsMatchIn(body) -> TxnKind.CARD_BILL_PAYMENT
+                (k == TxnKind.DEBIT || k == TxnKind.CREDIT) && ownCount >= 2 -> TxnKind.SELF_TRANSFER
+                k == TxnKind.CREDIT && refundWord.containsMatchIn(body) -> TxnKind.REFUND
+                else -> k
+            }
+        }
+
+        val parties = if (kind == TxnKind.CREDIT || kind == TxnKind.REFUND) creditParties else debitParties
+        val counterparty = findParty(body, parties)
+        val toSelf = (kind == TxnKind.DEBIT || kind == TxnKind.CREDIT) &&
+            (selfKeyword.containsMatchIn(body) || isSelfPayee(counterparty, body, selfPayees))
+        return ParseResult.Transaction(
+            kind = if (toSelf) TxnKind.SELF_TRANSFER else kind,
+            amount = amount,
+            outflow = rawDirection == TxnKind.DEBIT,
+            account = account,
+            counterparty = counterparty,
+            balance = balance.find(body)?.groupValues?.get(1)?.toMoney(),
+            availableLimit = limit.find(body)?.groupValues?.get(1)?.toMoney(),
+            reference = reference.find(body)?.groupValues?.get(1),
+            upiLite = upiLite.containsMatchIn(body),
+        )
+    }
+
+    /** Normalised form used to store and compare payees: "  Ashish  R. " -> "ashish r." */
+    fun normalizePayee(p: String): String = p.trim().replace(Regex("""\s+"""), " ").lowercase()
+
+    /**
+     * Exact match on the payee (so marking "RAHUL K" never catches "RAHUL K STORES"),
+     * or a UPI ID (contains '@') appearing anywhere in the message.
+     */
+    private fun isSelfPayee(counterparty: String?, body: String, selfPayees: Set<String>): Boolean {
+        if (selfPayees.isEmpty()) return false
+        val cp = counterparty?.let(::normalizePayee)
+        val lowerBody = body.lowercase()
+        return selfPayees.any { raw ->
+            val p = normalizePayee(raw)
+            p.isNotEmpty() && (p == cp || ('@' in p && p in lowerBody))
+        }
+    }
+
+    /** "123" written in an SMS matches a configured "0123", and vice versa. */
+    fun matchesAccount(configured: String, mentioned: String): Boolean =
+        configured.isNotEmpty() && mentioned.isNotEmpty() &&
+            (configured.endsWith(mentioned) || mentioned.endsWith(configured))
+
+    private fun findAmount(body: String): Double? {
+        val candidates = (currencyAmount.findAll(body) + verbAmount.findAll(body))
+            .map { it.groups[1]!! }
+            .filter { g ->
+                val before = body.substring(maxOf(0, g.range.first - 25), g.range.first)
+                // Skip the number if it's a balance/limit, i.e. the text just before it ends in "Bal Rs".
+                !amountBlockers.containsMatchIn(before.replace(Regex("""(?:rs\.?|inr|₹)\s*:?\s*$""", I), ""))
+            }
+            .sortedBy { it.range.first }
+        return candidates.firstNotNullOfOrNull { it.value.toMoney()?.takeIf { v -> v > 0 } }
+    }
+
+    private fun findAccounts(body: String): List<String> =
+        (accountTagged.findAll(body) + accountMasked.findAll(body))
+            .sortedBy { it.range.first }
+            .map { it.groupValues[1] }
+            .distinct()
+            .toList()
+
+    private fun direction(body: String): TxnKind? {
+        val d = debitVerb.find(body)?.range?.first
+        val c = creditVerb.find(body)?.range?.first
+        return when {
+            d == null && c == null -> null
+            c == null -> TxnKind.DEBIT
+            d == null -> TxnKind.CREDIT
+            d < c -> TxnKind.DEBIT
+            else -> TxnKind.CREDIT
+        }
+    }
+
+    private fun findParty(body: String, patterns: List<Regex>): String? {
+        for (p in patterns) {
+            for (m in p.findAll(body)) {
+                val v = m.groupValues[1].trim().trimEnd('.', '-', '/')
+                if (v.length >= 2 && !notAParty.matches(v)) return v
+            }
+        }
+        return null
+    }
+
+    private fun String.toMoney(): Double? = replace(",", "").toDoubleOrNull()
+}
