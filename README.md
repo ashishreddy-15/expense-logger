@@ -32,7 +32,7 @@ Today · Month · Review · Settings (sample data).
 
 ## The app
 
-Kept small on purpose: each screen answers one question without scrolling. Built with Material 3 Expressive (Material You, as in Android 16+): springy motion, buttons that morph when pressed, connected button groups; colours follow your wallpaper on Android 12+, while green / amber / red always mean the same thing. Anything you can tap looks like a button, an accent-coloured link, or a row with a chevron or switch. Read at the top, act at the bottom: navigation (Today · Month · Settings) and actions sit in the thumb zone, and you can swipe between Today and Month.
+Kept small on purpose: each screen answers one question without scrolling. The look is "calm & solid", in light and dark: warm paper background, white cards, a near-black main button, bold numbers in the system font. Colour is kept for meaning (green / amber / red status, category dots), so it stands out. Anything you can tap looks like a button, an underlined link, or a row with a chevron or switch. Read at the top, act at the bottom: navigation (Today · Month · Settings) and actions sit in the thumb zone, and you can swipe between Today and Month.
 
 - **Today**: what's left to spend today, and what today's spending does to tomorrow's limit. Today's payments. A bottom dock holds the day's one action, **Review today**, plus **+ Cash** for spends with no SMS.
 - **Month**: where you'll land at this pace, what you regretted, and where the money went (top categories, optional limits).

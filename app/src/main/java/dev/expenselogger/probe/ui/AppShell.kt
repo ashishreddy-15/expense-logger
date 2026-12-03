@@ -170,11 +170,15 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
     }
 }
 
-/** Today · Month · Settings: the Expressive short navigation bar, in the thumb zone. */
+/**
+ * Today · Month · Settings, in the thumb zone. Same colour as the screen with a hairline on top;
+ * the selected tab is full ink with a filled icon, the others faded (no pill).
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BottomBar(tab: Tab, onTab: (Tab) -> Unit) {
-    ShortNavigationBar {
+    androidx.compose.material3.HorizontalDivider(color = C.line)
+    ShortNavigationBar(containerColor = C.background) {
         listOf(Tab.TODAY, Tab.INSIGHTS, Tab.MORE).forEach { t ->
             val selected = t == tab
             ShortNavigationBarItem(
@@ -190,7 +194,11 @@ fun BottomBar(tab: Tab, onTab: (Tab) -> Unit) {
                         contentDescription = null,
                     )
                 },
-                label = { Text(t.label) },
+                label = { Text(t.label, style = MaterialTheme.typography.labelMedium, color = if (selected) C.ink else C.ink2) },
+                colors = androidx.compose.material3.ShortNavigationBarItemDefaults.colors().copy(
+                    selectedIconColor = C.ink, selectedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unselectedIconColor = C.ink2, unselectedTextColor = C.ink2,
+                ),
             )
         }
     }

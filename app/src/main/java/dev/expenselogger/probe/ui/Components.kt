@@ -81,6 +81,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -109,7 +111,7 @@ import java.util.Locale
 // Shared building blocks on Material 3 (Material You). Screens use these so the app reads
 // as one product. Visual grammar, so nothing is ambiguous on a touch screen:
 //  - Actions are filled shapes: PrimaryButton (filled), GhostButton (tonal), with icons where useful.
-//  - Tappable text is in the accent colour (TextButton); grey text is never an action.
+//  - Tappable text is semibold ink and underlined (TextButton); grey text is never an action.
 //  - Cards are containers; tappable rows end in a chevron or a switch.
 // =====================================================================================
 
@@ -165,6 +167,10 @@ fun greeting(hour: Int = java.time.LocalTime.now().hour) = when (hour) {
     else -> "Good evening"
 }
 
+/** A faint, warm shadow under white cards (light mode). */
+fun Modifier.cardLift(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    this.shadow(6.dp, shape, ambientColor = Color(0x2216150F), spotColor = Color(0x2216150F))
+
 /** Material filled card: the basic container. Pass [onClick] only for cards that act as a button. */
 @Composable
 fun AppCard(
@@ -179,8 +185,10 @@ fun AppCard(
         Column(Modifier.fillMaxWidth().padding(padding), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
     val shape = MaterialTheme.shapes.large
-    if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, content = inner)
-    else Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, content = inner)
+    // White cards on paper get a faint lift in light mode; dark mode separates by tone alone.
+    val lift = if (!LocalDark.current && color == C.surface) Modifier.cardLift(shape) else Modifier
+    if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth().then(lift), shape = shape, colors = colors, content = inner)
+    else Card(modifier = modifier.fillMaxWidth().then(lift), shape = shape, colors = colors, content = inner)
 }
 
 /**
@@ -442,20 +450,25 @@ enum class BtnSize(val height: Dp) { SMALL(40.dp), MEDIUM(56.dp) }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun btnShapes(size: BtnSize) = ButtonDefaults.shapesFor(size.height)
+fun btnShapes(size: BtnSize) = when (size) {
+    // Rounded rectangles rather than pills: calmer, and they read as solid buttons.
+    BtnSize.MEDIUM -> androidx.compose.material3.ButtonShapes(RoundedCornerShape(18.dp), RoundedCornerShape(14.dp))
+    BtnSize.SMALL -> androidx.compose.material3.ButtonShapes(RoundedCornerShape(12.dp), RoundedCornerShape(10.dp))
+}
 
 fun btnPadding(size: BtnSize, icon: Boolean) = ButtonDefaults.contentPaddingFor(size.height, hasStartIcon = icon)
 
 /** Icon + label sized for [size]. Shared by every button. */
 @Composable
-fun BtnContent(text: String, icon: ImageVector?, size: BtnSize, trailingIcon: ImageVector? = null) {
+fun BtnContent(text: String, icon: ImageVector?, size: BtnSize, trailingIcon: ImageVector? = null, underline: Boolean = false) {
     if (icon != null) {
         Icon(icon, null, Modifier.size(ButtonDefaults.iconSizeFor(size.height)))
         Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(size.height)))
     }
     Text(
         text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = if (size == BtnSize.MEDIUM) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+        style = (if (size == BtnSize.MEDIUM) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge)
+            .let { if (underline) it.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) else it },
     )
     if (trailingIcon != null) {
         Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(size.height)))
@@ -495,20 +508,23 @@ fun GhostButton(
     ) { BtnContent(text, icon, size) }
 }
 
-/** Low-emphasis action: accent-coloured text (+ optional icons). Never grey: grey text is not tappable. */
+/**
+ * Low-emphasis action: semibold ink text, underlined (+ optional icons). Underline is what marks
+ * text as tappable in this theme. Never grey: grey text is not tappable.
+ */
 @Composable
 fun LinkButton(
     text: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = C.ink,
     onClick: () -> Unit,
 ) {
     TextButton(
         onClick = onClick, shapes = btnShapes(BtnSize.SMALL), modifier = modifier.heightIn(min = 48.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = color),
-    ) { BtnContent(text, icon, BtnSize.SMALL, trailingIcon) }
+    ) { BtnContent(text, icon, BtnSize.SMALL, trailingIcon, underline = true) }
 }
 
 /**
@@ -601,7 +617,7 @@ fun PaymentSheet(
                     style = MaterialTheme.typography.bodyMedium, color = if (payment.note.isNullOrBlank()) C.ink3 else C.ink,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                Text("Edit", style = MaterialTheme.typography.labelLarge, color = C.primary)
+                Text("Edit", style = MaterialTheme.typography.labelLarge.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), color = C.ink)
             }
             if (message != null) {
                 if (showMessage) MessagePreview(message, maxLines = 12)
