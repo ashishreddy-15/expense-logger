@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -395,14 +396,22 @@ data class Choice<T>(val value: T, val label: String, val icon: ImageVector? = n
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> ConnectedChoice(options: List<Choice<T>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+fun <T> ConnectedChoice(
+    options: List<Choice<T>>,
+    selected: T?,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Visible height; the touch target stays at least 48dp. 32dp for a compact switch in a heading. */
+    height: Dp = 48.dp,
+) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
         options.forEachIndexed { i, o ->
             val checked = o.value == selected
             ToggleButton(
                 checked = checked,
                 onCheckedChange = { onSelect(o.value) },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
+                modifier = Modifier.weight(1f).heightIn(min = height).semantics { role = Role.RadioButton },
+                contentPadding = if (height < 40.dp) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding,
                 shapes = when (i) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()

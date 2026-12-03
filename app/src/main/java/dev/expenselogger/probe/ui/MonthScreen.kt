@@ -1,5 +1,9 @@
 package dev.expenselogger.probe.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.expenselogger.probe.ledger.PaymentSource
+import dev.expenselogger.probe.ui.more.shortName
+import dev.expenselogger.probe.ui.more.rememberAccounts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,7 +80,7 @@ private const val UNSORTED = "__unsorted__"
 
 /** The month at a glance: are you on pace (colour), where it went, what you regretted. */
 @Composable
-fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions) {
+fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boolean = false) {
     val r = s.report
     val cr = s.categoryReport
     var sheet by remember { mutableStateOf<String?>(null) }
@@ -89,24 +93,37 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions) {
         val inPeriod = s.payments.filter { localDate(it.timeMillis) in r.period }
         TopLine(periodLabel(r))
         PaceCard(r)
-        Spacer(Modifier.height(14.dp))
+        // The heading below holds a 48dp-tall switch, which brings its own space.
+        Spacer(Modifier.height(4.dp))
         if (cr != null && cr.stats.any { it.total > 0 }) {
-            WhereItWent(cr) { sheet = it }
+            WhereItWent(cr, s, inPeriod, byAccount) { sheet = it }
             Spacer(Modifier.height(14.dp))
         }
         Regrets(inPeriod, r, onSeeAll = { sheet = REGRETS }) { open = it }
         Spacer(Modifier.height(8.dp))
 
         sheet?.let { id ->
-            val title = when (id) {
-                UNSORTED -> "Uncategorised"
-                REGRETS -> "Regrets"
+            val accounts = rememberAccounts(s)
+            val account = if (id.startsWith(ACCOUNT)) id.removePrefix(ACCOUNT) else null
+            val title = when {
+                id == UNSORTED -> "Uncategorised"
+                id == REGRETS -> "Regrets"
+                id == CASH -> "Cash"
+                account == "" -> "No account in SMS"
+                account != null -> accounts.accounts.firstOrNull { it.digits == account }?.let { it.shortName() } ?: ""
                 else -> s.categories.firstOrNull { it.id == id }?.name ?: ""
             }
+            val ids = when (account) {
+                null -> null
+                "" -> accounts.noAccount?.paymentIds.orEmpty().toSet()
+                else -> accounts.accounts.firstOrNull { it.digits == account }?.paymentIds.orEmpty().toSet()
+            }
             val list = inPeriod.filter {
-                when (id) {
-                    UNSORTED -> it.categoryId == null && !it.isRefund
-                    REGRETS -> it.worth == false && !it.isRefund
+                when {
+                    ids != null -> it.id in ids
+                    id == UNSORTED -> it.categoryId == null && !it.isRefund
+                    id == REGRETS -> it.worth == false && !it.isRefund
+                    id == CASH -> it.source == PaymentSource.CASH
                     else -> it.categoryId == id
                 }
             }.sortedByDescending { it.timeMillis }
@@ -191,43 +208,93 @@ private fun PaceCard(r: Report) {
 }
 
 /** One stacked bar in category colours + a compact legend list; tap a row for its payments. */
-@Composable
-private fun WhereItWent(cr: CategoryReport, onOpen: (String) -> Unit) {
-    val stats = cr.stats.filter { it.total > 0 }
-    val total = stats.sumOf { it.total }
-    if (total <= 0) return
-    val sorted = stats.filter { it.category != null }.sortedByDescending { it.total }
-    val unsorted = stats.firstOrNull { it.category == null }
-    val segments: List<Pair<Color, Double>> = sorted.map { categoryColor(it.category!!.id) to it.total } +
-        listOfNotNull(unsorted?.let { C.line to it.total })
+/** One part of "Where it went": a category or an account. */
+private data class Slice(
+    val key: String,
+    val label: String,
+    val color: Color,
+    val total: Double,
+    /** Grey, after the others: Uncategorised, No account in SMS, Cash. */
+    val muted: Boolean = false,
+    val count: Int = 0,
+    val limit: Double? = null,
+)
 
-    SectionTitle("Where it went")
-    Spacer(Modifier.height(10.dp))
+private enum class SplitBy { CATEGORY, ACCOUNT }
+
+/** Sheet keys for account slices. */
+private const val ACCOUNT = "acct:"
+private const val CASH = "__cash__"
+
+@Composable
+private fun categorySlices(cr: CategoryReport): List<Slice> {
+    val stats = cr.stats.filter { it.total > 0 }
+    return stats.filter { it.category != null }.sortedByDescending { it.total }.map {
+        Slice(it.category!!.id, it.category.name, categoryColor(it.category.id), it.total, limit = it.category.monthlyLimit)
+    } + listOfNotNull(stats.firstOrNull { it.category == null }?.let { Slice(UNSORTED, "Uncategorised", C.line, it.total, muted = true, count = it.count) })
+}
+
+@Composable
+private fun accountSlices(s: UiState, inPeriod: List<Payment>): List<Slice> {
+    val r = rememberAccounts(s)
+    val palette = listOf(
+        MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.secondary, C.ink2,
+    )
+    val named = r.accounts.filter { it.spent > 0 }.mapIndexed { i, a ->
+        Slice(ACCOUNT + a.digits, a.shortName(), palette[i % palette.size], a.spent)
+    }
+    val cash = inPeriod.filter { it.source == PaymentSource.CASH }
+    return named +
+        listOfNotNull(r.noAccount?.takeIf { it.spent > 0 }?.let { Slice(ACCOUNT, "No account in SMS", C.line, it.spent, muted = true, count = it.count) }) +
+        listOfNotNull(cash.sumOf { it.amount }.takeIf { it > 0 }?.let { Slice(CASH, "Cash", C.ink3, it, muted = true, count = cash.size) })
+}
+
+/** Where the money went, split by category (default) or by account. Tap a row to see its payments. */
+@Composable
+private fun WhereItWent(cr: CategoryReport, s: UiState, inPeriod: List<Payment>, byAccount: Boolean, onOpen: (String) -> Unit) {
+    var by by rememberSaveable { mutableStateOf(if (byAccount) SplitBy.ACCOUNT else SplitBy.CATEGORY) }
+    val slices = if (by == SplitBy.CATEGORY) categorySlices(cr) else accountSlices(s, inPeriod)
+    val total = slices.sumOf { it.total }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SectionTitle("Where it went", Modifier.weight(1f))
+        ConnectedChoice(
+            listOf(Choice(SplitBy.CATEGORY, "Category"), Choice(SplitBy.ACCOUNT, "Account")),
+            by, { by = it }, Modifier.width(196.dp), height = 32.dp,
+        )
+    }
+    if (total <= 0) return
     Canvas(Modifier.fillMaxWidth().height(14.dp)) {
         var x = 0f
         val gap = 2.dp.toPx()
-        segments.forEach { (c, v) ->
-            val w = (v / total * size.width).toFloat()
-            if (w > gap + 0.5f) drawRoundRect(c, Offset(x, 0f), Size(w - gap, size.height), CornerRadius(3.dp.toPx()))
+        slices.forEach { sl ->
+            val w = (sl.total / total * size.width).toFloat()
+            if (w > gap + 0.5f) drawRoundRect(sl.color, Offset(x, 0f), Size(w - gap, size.height), CornerRadius(3.dp.toPx()))
             x += w
         }
     }
     Spacer(Modifier.height(6.dp))
-    sorted.take(3).forEachIndexed { i, st ->
+    // The top 3, then the grey groups (Uncategorised / No account / Cash).
+    val shown = slices.filterNot { it.muted }.take(3) + slices.filter { it.muted }.take(if (by == SplitBy.CATEGORY) 1 else 2)
+    shown.forEachIndexed { i, sl ->
         if (i > 0) Hairline()
-        val c = st.category!!
-        val limit = c.monthlyLimit
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(c.id) }.padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(sl.key) }.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Dot(categoryColor(c.id), 10.dp)
+            Dot(sl.color, 10.dp)
             Spacer(Modifier.width(10.dp))
-            Text(c.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(
+                sl.label + if (sl.muted && sl.count > 0) " · ${sl.count}" else "",
+                style = MaterialTheme.typography.bodyMedium, fontWeight = if (sl.muted) null else FontWeight.Medium,
+                color = if (sl.muted) C.ink2 else C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            val limit = sl.limit
             if (limit != null) {
                 val lvl = when {
-                    st.total > limit -> StatusLevel.CRITICAL
-                    st.total > limit * 0.8 -> StatusLevel.WARNING
+                    sl.total > limit -> StatusLevel.CRITICAL
+                    sl.total > limit * 0.8 -> StatusLevel.WARNING
                     else -> null
                 }
                 if (lvl != null) {
@@ -236,26 +303,11 @@ private fun WhereItWent(cr: CategoryReport, onOpen: (String) -> Unit) {
                 }
             }
             Text(
-                money(st.total) + (limit?.let { " / ${money(it)}" } ?: ""),
-                style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink,
+                money(sl.total) + (limit?.let { " / ${money(it)}" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = if (sl.muted) C.ink2 else C.ink,
             )
             Spacer(Modifier.width(8.dp))
-            Text("${(st.total / total * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink2, modifier = Modifier.width(34.dp))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = C.ink2)
-        }
-    }
-    if (unsorted != null) {
-        Hairline()
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(UNSORTED) }.padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Dot(C.line, 10.dp)
-            Spacer(Modifier.width(10.dp))
-            Text("Uncategorised · ${unsorted.count}", style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.weight(1f))
-            Text(money(unsorted.total), style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2)
-            Spacer(Modifier.width(8.dp))
-            Text("${(unsorted.total / total * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink2, modifier = Modifier.width(34.dp))
+            Text("${(sl.total / total * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink2, modifier = Modifier.width(34.dp))
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = C.ink2)
         }
     }

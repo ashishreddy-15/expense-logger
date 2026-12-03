@@ -100,6 +100,9 @@ class MoreScreenshotTest {
             "JD-ICICIT-S" to "INR 1,299.00 spent using ICICI Bank Card XX9012 on 14-Dec-26 on MYNTRA. Avl Limit: INR 88,701.00.",
             "AX-SBIINB-S" to "Your A/C XXXXX5678 Debited INR 640.00 on 13/12/26 -Transferred to MR RAVI KUMAR. Avl Balance INR 12,340.00-SBI",
             "AX-SBIINB-S" to "Your A/C XXXXX5678 Debited INR 120.00 on 12/12/26 -Transferred to CHAI POINT. Avl Balance INR 12,980.00-SBI",
+            // A debit card of the HDFC account: its balance follows on from the account's.
+            "VM-HDFCBK-S" to "Rs.200.00 spent on HDFC Bank Debit Card XX4321 at AMAZON on 2026-12-12:10:00:00. Avl Bal Rs.9,800.00 -HDFC Bank",
+            "VM-HDFCBK-S" to "Rs.500.00 debited from A/c XX1234 on 12-12-26 to VPA shop@okhdfc (UPI Ref No 434500000001). Avl Bal Rs.10,000.00 -HDFC Bank",
         ).mapIndexed { i, (addr, body) ->
             SmsRow(RawSms(100L + i, addr, body, t - i * 3_600_000L, 1), 1, Senders.classify(addr), TransactionParser.parseSms(addr, body, cfg))
         }

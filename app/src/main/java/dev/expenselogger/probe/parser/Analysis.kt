@@ -29,9 +29,14 @@ object Analysis {
      * available limit), compare it with the previous stated value plus every transaction in
      * between. A mismatch means a transaction we never saw a message for.
      */
-    fun balanceGaps(items: List<SeenTxn>, tolerance: Double = 1.0): List<BalanceGap> {
+    fun balanceGaps(
+        items: List<SeenTxn>,
+        tolerance: Double = 1.0,
+        /** Maps a number to its account (a debit card to its bank account), so both are one series. */
+        accountOf: (String) -> String = { it },
+    ): List<BalanceGap> {
         val gaps = mutableListOf<BalanceGap>()
-        val byAccount = items.filter { it.txn.account != null }.groupBy { it.txn.account!! }
+        val byAccount = items.filter { it.txn.account != null }.groupBy { accountOf(it.txn.account!!) }
         for ((account, txns) in byAccount) {
             val sorted = txns.sortedBy { it.timeMillis }
             gaps += walk(account, "balance", sorted, tolerance) { it.balance }

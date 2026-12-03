@@ -70,4 +70,47 @@ class AccountsTest {
         assertEquals("HDFC", Accounts.bankName("HDFCBK"))
         assertNull(Accounts.bankName("AMAZON"))
     }
+
+    private fun row(id: Long, addr: String, body: String, minutes: Int, mine: Set<String>) =
+        SmsRow(RawSms(id, addr, body, t0 + minutes * 60_000L, 1), 1, Senders.classify(addr), TransactionParser.parseSms(addr, body, ParserConfig(myAccounts = mine)))
+
+    private fun debitCardRows(mine: Set<String>, cardBalance: String = "9,800.00") = listOf(
+        row(1, "VM-HDFCBK-S", "Rs.500.00 debited from A/c XX1234 on 12-12-26 to VPA shop@okhdfc (UPI Ref No 434500000001). Avl Bal Rs.10,000.00 -HDFC Bank", 0, mine),
+        row(2, "VM-HDFCBK-S", "Rs.200.00 spent on HDFC Bank Debit Card XX4321 at AMAZON on 2026-12-12:10:00:00. Avl Bal Rs.$cardBalance -HDFC Bank", 60, mine),
+        row(3, "VM-HDFCBK-S", "Rs.100.00 debited from A/c XX1234 on 12-12-26 to VPA tea@okhdfc (UPI Ref No 434500000002). Avl Bal Rs.9,700.00 -HDFC Bank", 120, mine),
+    )
+
+    @Test fun debitCardWhoseBalanceFollowsTheAccountIsSuggestedAsALink() {
+        val mine = setOf("1234")
+        val links = Accounts.linkSuggestions(debitCardRows(mine), listOf("1234"), emptyMap(), emptySet())
+        val l = links.single()
+        assertEquals("4321", l.number)
+        assertEquals("1234", l.into)
+        assertEquals(2, l.matches)
+        // Offered as a link, not also as a new account.
+        val r = Accounts.report(debitCardRows(mine), emptyList(), mine, emptyMap(), emptySet())
+        assertTrue(r.newAccounts.isEmpty())
+        assertEquals(1, r.toReview)
+        // Rejected once, never again.
+        assertTrue(Accounts.linkSuggestions(debitCardRows(mine), listOf("1234"), emptyMap(), setOf("4321>1234")).isEmpty())
+    }
+
+    @Test fun balancesThatDontFollowOnAreNotLinked() {
+        val mine = setOf("1234")
+        assertTrue(Accounts.linkSuggestions(debitCardRows(mine, cardBalance = "52,310.00"), listOf("1234"), emptyMap(), emptySet()).isEmpty())
+    }
+
+    @Test fun linkedCardCountsAsPartOfItsAccount() {
+        val mine = setOf("1234", "4321")
+        val p = Ledger.build(
+            listOf(SmsSpend(1, t0, 500.0, "SHOP", "1234"), SmsSpend(2, t0, 200.0, "AMAZON", "4321")),
+            emptyList(), emptyMap(), emptyMap(), Categories.DEFAULTS,
+        )
+        val r = Accounts.report(debitCardRows(mine), p, mine, emptyMap(), emptySet(), aliases = mapOf("4321" to "1234"))
+        val a = r.accounts.single()
+        assertEquals("1234", a.digits)
+        assertEquals(listOf("4321"), a.aliases)
+        assertEquals(700.0, a.spent, 0.001)
+        assertTrue(r.links.isEmpty())
+    }
 }

@@ -48,6 +48,9 @@ class MainScreensScreenshotTest {
 
     @Test fun monthLight() = shot("main-month-light") { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(), pad, MonthActions()) } }
     @Test fun monthDark() = shot("main-month-dark", dark = true) { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(), pad, MonthActions()) } }
+    @Test fun monthByAccount() = shot("main-month-account-light") {
+        Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state().copy(accountNames = mapOf("1234" to "HDFC Salary", "9012" to "ICICI card")), pad, MonthActions(), byAccount = true) }
+    }
     @Test fun monthNoBudget() = shot("main-month-nobudget-light") { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(budget = null), pad, MonthActions()) } }
 
     @Test fun reviewLight() = shot("main-review-light") { ReviewContent(SampleData.state(), pad, ReviewActions()) }

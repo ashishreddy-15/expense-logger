@@ -92,6 +92,10 @@ data class UiState(
     val accountNames: Map<String, String> = emptyMap(),
     /** Accounts seen in SMS that you said aren't yours. */
     val dismissedAccounts: Set<String> = emptySet(),
+    /** Linked numbers: other number (e.g. a debit card) -> its account. */
+    val accountAliases: Map<String, String> = emptyMap(),
+    /** Link suggestions you rejected ("number>account"). */
+    val dismissedLinks: Set<String> = emptySet(),
     val selfPayees: String = "",
     val scanDays: Int = 90,
     val scanning: Boolean = false,
@@ -136,6 +140,8 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
             myAccounts = prefs.myAccounts.sorted().joinToString(", "),
             accountNames = prefs.accountNames,
             dismissedAccounts = prefs.dismissedAccounts,
+            accountAliases = prefs.accountAliases,
+            dismissedLinks = prefs.dismissedLinks,
             selfPayees = prefs.selfPayees.sorted().joinToString(", "),
             scanDays = prefs.scanDays,
             budget = prefs.budget,
@@ -333,6 +339,37 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         setAccounts((prefs.myAccounts + digits).joinToString(","))
     }
 
+    /** [number] (e.g. a debit card) is the same money as [account]: count it, as part of that account. */
+    fun linkNumber(number: String, account: String) {
+        val now = prefs.accountAliases + (number to account)
+        prefs.accountAliases = now
+        _state.update { it.copy(accountAliases = now) }
+        setAccounts((prefs.myAccounts + number).joinToString(","))
+    }
+
+    /** [number] is its own account again. */
+    fun unlinkNumber(number: String) {
+        val now = prefs.accountAliases - number
+        prefs.accountAliases = now
+        _state.update { it.copy(accountAliases = now) }
+        reparse()
+    }
+
+    /** "Card [number] is not part of [account]": don't suggest it again. */
+    fun dismissLink(number: String, account: String) {
+        val now = prefs.dismissedLinks + "$number>$account"
+        prefs.dismissedLinks = now
+        _state.update { it.copy(dismissedLinks = now) }
+    }
+
+    /** Stop counting an account and its linked numbers. [allListed] is the list to keep from (all seen, if you listed none). */
+    fun stopCounting(account: String, allListed: Set<String>) {
+        val linked = prefs.accountAliases.filterValues { it == account }.keys
+        prefs.accountAliases = prefs.accountAliases - linked
+        _state.update { it.copy(accountAliases = prefs.accountAliases) }
+        setAccounts((allListed - account - linked).joinToString(","))
+    }
+
     /** An account found in SMS isn't yours: stop offering it. */
     fun dismissAccount(digits: String) {
         val now = prefs.dismissedAccounts + digits
@@ -396,6 +433,10 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Re-run the pipeline over the cached inbox (cheap; used after any setting changes). */
+    /** A debit card's number -> its account, so balances are checked as one series. */
+    private fun accountOf(number: String): String =
+        prefs.accountAliases.entries.firstOrNull { TransactionParser.matchesAccount(it.key, number) }?.value ?: number
+
     private fun reparse() {
         val input = SmsPipeline.inputs(prefs, _state.value.sims.map { it.subId }.toSet())
         val cfg = input.config
@@ -437,7 +478,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     .sortedWith(compareByDescending<SenderStat> { it.transactionLike }.thenByDescending { it.total })
 
                 val store = LedgerStore.get(getApplication())
-                ScanResult(rows, reasons, totals, Analysis.balanceGaps(txns), senders, snap, store.ignorePatterns(), store.marks())
+                ScanResult(rows, reasons, totals, Analysis.balanceGaps(txns) { a -> accountOf(a) }, senders, snap, store.ignorePatterns(), store.marks())
             }
             rowCache = result.snap.rows.associateBy { it.sms.id }
             _state.update {
