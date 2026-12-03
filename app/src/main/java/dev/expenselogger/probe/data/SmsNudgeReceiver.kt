@@ -127,6 +127,7 @@ object Nudger {
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .privateOnLockScreen(ctx, CHANNEL, "New payment")
             .build()
         @Suppress("MissingPermission")
         NotificationManagerCompat.from(ctx).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), n)
