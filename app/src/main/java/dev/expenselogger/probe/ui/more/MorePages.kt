@@ -1,6 +1,5 @@
 package dev.expenselogger.probe.ui.more
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,11 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -24,7 +21,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
@@ -32,20 +28,13 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PrivacyTip
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,10 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.data.ReminderSettings
-import dev.expenselogger.probe.data.SimRepo
 import dev.expenselogger.probe.insights.BudgetSettings
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.ledger.Category
@@ -74,9 +61,7 @@ import dev.expenselogger.probe.ui.C
 import dev.expenselogger.probe.ui.PermissionActions
 import dev.expenselogger.probe.ui.PrimaryButton
 import dev.expenselogger.probe.ui.SectionTitle
-import dev.expenselogger.probe.ui.maskAcct
 import dev.expenselogger.probe.ui.StatusLevel
-import dev.expenselogger.probe.ui.StatusMark
 import dev.expenselogger.probe.ui.Tnum
 import dev.expenselogger.probe.ui.UiState
 import dev.expenselogger.probe.util.money
@@ -425,8 +410,8 @@ private fun NotificationPreview() {
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(20.dp).background(C.primary, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.CurrencyRupee, null, Modifier.size(13.dp), tint = C.onPrimary)
+                    Box(Modifier.size(20.dp).background(C.accent, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.CurrencyRupee, null, Modifier.size(13.dp), tint = C.onAccent)
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("Spend Probe · now", style = MaterialTheme.typography.labelMedium, color = C.ink2)

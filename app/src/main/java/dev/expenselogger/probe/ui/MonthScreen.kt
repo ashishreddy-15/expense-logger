@@ -5,7 +5,6 @@ import dev.expenselogger.probe.ledger.PaymentSource
 import dev.expenselogger.probe.ui.more.shortName
 import dev.expenselogger.probe.ui.more.rememberAccounts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,13 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.expenselogger.probe.insights.CategoryReport
@@ -85,22 +84,23 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
     val cr = s.categoryReport
     var sheet by remember { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Gutter)) {
+    Column(Modifier.fillMaxSize().padding(pad)) {
+      ScreenHeader("Month") { r?.let(::paceLevel)?.let { StatusPill(if (it == StatusLevel.GOOD) "On track" else "Spending too fast", it.tone()) } }
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Gutter)) {
+        Spacer(Modifier.height(12.dp))
         if (r == null) {
-            EmptyState("", "No payments yet", "Your month appears here once bank SMS are read.")
+            EmptyState("No payments yet", "Your month appears here once bank SMS are read.")
             return@Column
         }
         val inPeriod = s.payments.filter { localDate(it.timeMillis) in r.period }
-        TopLine(periodLabel(r))
         PaceCard(r)
-        // The heading below holds a 48dp-tall switch, which brings its own space.
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(Dimens.SectionGap))
         if (cr != null && cr.stats.any { it.total > 0 }) {
             WhereItWent(cr, s, inPeriod, byAccount) { sheet = it }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(Dimens.SectionGap))
         }
         Regrets(inPeriod, r, onSeeAll = { sheet = REGRETS }) { open = it }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
 
         sheet?.let { id ->
             val accounts = rememberAccounts(s)
@@ -129,6 +129,7 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
             }.sortedByDescending { it.timeMillis }
             if (open == null) CategorySheet(title, list, s, r.today, onDismiss = { sheet = null }, onOpen = { open = it })
         }
+      }
     }
     s.payments.firstOrNull { it.id == open }?.let { p ->
         PaymentDetails(
@@ -143,14 +144,16 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
 private val endFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM", Locale.getDefault())
 
-private fun periodLabel(r: Report): String {
-    val p = r.period
-    val lastDay: LocalDate = p.endExclusive.minusDays(1)
-    val name = if (p.start.dayOfMonth == 1) p.start.format(monthFmt) else "${p.start.format(endFmt)} – ${lastDay.format(endFmt)}"
-    return "$name · day ${p.indexOf(r.today) + 1} of ${p.days}"
+private fun paceLevel(r: Report): StatusLevel? {
+    val pace = r.pace ?: return null
+    if (r.settings.monthlyBudget == null) return null
+    return if (pace.status == PaceStatus.ON_TRACK) StatusLevel.GOOD else StatusLevel.CRITICAL
 }
 
-/** Tinted by pace: green on track, red when spending faster than the budget allows. */
+/**
+ * The month in one card: spent of budget, a bar with a tick at even pace, and three labelled
+ * numbers: where this pace ends, the change on last month, and what's left.
+ */
 @Composable
 private fun PaceCard(r: Report) {
     val p = r.period
@@ -158,56 +161,39 @@ private fun PaceCard(r: Report) {
     val budget = r.settings.monthlyBudget
     val lastDay: LocalDate = p.endExclusive.minusDays(1)
     val pace = r.pace
-    val level = when {
-        budget == null || pace == null -> null
-        pace.status == PaceStatus.ON_TRACK -> StatusLevel.GOOD
-        else -> StatusLevel.CRITICAL
-    }
-    val shape = MaterialTheme.shapes.extraLarge
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(if (level != null) statusSoft(level) else C.surface)
-            .padding(16.dp),
-    ) {
-        if (level != null) {
-            StatusChip(level, if (level == StatusLevel.GOOD) "On track" else "Spending too fast")
-        }
-        Spacer(Modifier.height(10.dp))
+    val level = paceLevel(r)
+    val name = if (p.start.dayOfMonth == 1) p.start.format(monthFmt) else "${p.start.format(endFmt)} – ${lastDay.format(endFmt)}"
+    AppCard {
+        SectionTitle(name, extra = "Day $dayNo of ${p.days}")
         Row(verticalAlignment = Alignment.Bottom) {
-            HeroNumber(money(r.spentPeriod), C.ink, Modifier.weight(1f, fill = false))
-            if (budget != null) {
-                Spacer(Modifier.width(8.dp))
-                Text("of ${money(budget)}", style = MaterialTheme.typography.bodyLarge.merge(Tnum), color = C.ink2, modifier = Modifier.padding(bottom = 10.dp))
-            }
+            HeroNumber(money(r.spentPeriod), C.ink, Modifier.alignByBaseline(), maxSize = 40.sp)
+            Text("  spent", style = MaterialTheme.typography.bodyLarge, color = C.ink2, modifier = Modifier.alignByBaseline().weight(1f))
+            if (budget != null) Text("of ${money(budget)}", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, modifier = Modifier.alignByBaseline())
         }
         if (budget != null && level != null && pace != null) {
-            Spacer(Modifier.height(8.dp))
-            ThinProgress((r.spentPeriod / budget).toFloat(), statusColor(level), tick = dayNo.toFloat() / p.days, height = 8.dp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (pace.status == PaceStatus.ON_TRACK) "${money(-pace.aheadBy)} under even pace (the tick)"
-                else "${money(pace.aheadBy)} past even pace (the tick)",
-                style = MaterialTheme.typography.bodySmall, color = C.ink2,
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Hairline()
-        r.projected?.let { proj ->
-            val over = budget != null && proj > budget
-            ListLine("By ${lastDay.format(endFmt)} at this pace", null, money(proj), valueColor = if (over) C.criticalText else C.ink, trendUp = if (over) true else null)
-        }
-        if (r.lastPeriodBySameDay > 0) {
-            val pct = ((r.spentPeriod / r.lastPeriodBySameDay - 1) * 100).roundToInt()
-            val change = when {
-                pct > 0 -> "$pct%"
-                pct < 0 -> "${-pct}%"
-                else -> "same"
+            Column {
+                ThinProgress((r.spentPeriod / budget).toFloat(), statusColor(level), tick = dayNo.toFloat() / p.days, height = 8.dp)
+                Text(
+                    if (pace.status == PaceStatus.ON_TRACK) "${money(-pace.aheadBy)} under even pace (the tick)"
+                    else "${money(pace.aheadBy)} past even pace (the tick)",
+                    style = MaterialTheme.typography.bodySmall, color = C.ink2,
+                )
             }
-            ListLine("Last month by day $dayNo", change, money(r.lastPeriodBySameDay), metaColor = if (pct > 0) C.criticalText else C.goodText, metaTrendUp = if (pct == 0) null else pct > 0)
         }
+        val stats = buildList {
+            r.projected?.let { proj ->
+                add(Stat(money(proj), "By ${lastDay.format(endFmt)}", C.criticalText.takeIf { budget != null && proj > budget }))
+            }
+            if (r.lastPeriodBySameDay > 0) {
+                val pct = ((r.spentPeriod / r.lastPeriodBySameDay - 1) * 100).roundToInt()
+                add(Stat(if (pct > 0) "+$pct%" else "$pct%", "Vs last month", if (pct > 0) C.criticalText else C.goodText))
+            }
+            budget?.let { add(Stat(money(maxOf(0.0, it - r.spentPeriod)), "Left")) }
+        }
+        if (stats.isNotEmpty()) StatTiles(stats)
     }
 }
 
-/** One stacked bar in category colours + a compact legend list; tap a row for its payments. */
 /** One part of "Where it went": a category or an account. */
 private data class Slice(
     val key: String,
@@ -218,6 +204,8 @@ private data class Slice(
     val muted: Boolean = false,
     val count: Int = 0,
     val limit: Double? = null,
+    /** Payments still to categorise: shown as an amber "N to sort" pill. */
+    val toSort: Boolean = false,
 )
 
 private enum class SplitBy { CATEGORY, ACCOUNT }
@@ -231,23 +219,21 @@ private fun categorySlices(cr: CategoryReport): List<Slice> {
     val stats = cr.stats.filter { it.total > 0 }
     return stats.filter { it.category != null }.sortedByDescending { it.total }.map {
         Slice(it.category!!.id, it.category.name, categoryColor(it.category.id), it.total, limit = it.category.monthlyLimit)
-    } + listOfNotNull(stats.firstOrNull { it.category == null }?.let { Slice(UNSORTED, "Uncategorised", C.line, it.total, muted = true, count = it.count) })
+    } + listOfNotNull(stats.firstOrNull { it.category == null }?.let { Slice(UNSORTED, "Uncategorised", C.warning, it.total, muted = true, count = it.count, toSort = true) })
 }
 
 @Composable
 private fun accountSlices(s: UiState, inPeriod: List<Payment>): List<Slice> {
     val r = rememberAccounts(s)
-    val palette = listOf(
-        MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary,
-        MaterialTheme.colorScheme.secondary, C.ink2,
-    )
+    // Accounts are not status or categories: indigo, then violet, teal and grey.
+    val palette = listOf(C.accent, Color(0xFF9B6BDF), Color(0xFF2BA5B5), C.ink2)
     val named = r.accounts.filter { it.spent > 0 }.mapIndexed { i, a ->
         Slice(ACCOUNT + a.digits, a.shortName(), palette[i % palette.size], a.spent)
     }
     val cash = inPeriod.filter { it.source == PaymentSource.CASH }
     return named +
-        listOfNotNull(r.noAccount?.takeIf { it.spent > 0 }?.let { Slice(ACCOUNT, "No account in SMS", C.line, it.spent, muted = true, count = it.count) }) +
-        listOfNotNull(cash.sumOf { it.amount }.takeIf { it > 0 }?.let { Slice(CASH, "Cash", C.ink3, it, muted = true, count = cash.size) })
+        listOfNotNull(r.noAccount?.takeIf { it.spent > 0 }?.let { Slice(ACCOUNT, "No account in SMS", C.ink3, it.spent, muted = true, count = it.count) }) +
+        listOfNotNull(cash.sumOf { it.amount }.takeIf { it > 0 }?.let { Slice(CASH, "Cash", C.ink2, it, muted = true, count = cash.size) })
 }
 
 /** Where the money went, split by category (default) or by account. Tap a row to see its payments. */
@@ -257,59 +243,63 @@ private fun WhereItWent(cr: CategoryReport, s: UiState, inPeriod: List<Payment>,
     val slices = if (by == SplitBy.CATEGORY) categorySlices(cr) else accountSlices(s, inPeriod)
     val total = slices.sumOf { it.total }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        SectionTitle("Where it went", Modifier.weight(1f))
+    SectionTitle("Where it went", trailing = {
         ConnectedChoice(
             listOf(Choice(SplitBy.CATEGORY, "Category"), Choice(SplitBy.ACCOUNT, "Account")),
-            by, { by = it }, Modifier.width(196.dp), height = 32.dp,
+            by, { by = it }, Modifier.width(180.dp), height = 32.dp,
         )
-    }
+    })
     if (total <= 0) return
-    Canvas(Modifier.fillMaxWidth().height(14.dp)) {
-        var x = 0f
-        val gap = 2.dp.toPx()
-        slices.forEach { sl ->
-            val w = (sl.total / total * size.width).toFloat()
-            if (w > gap + 0.5f) drawRoundRect(sl.color, Offset(x, 0f), Size(w - gap, size.height), CornerRadius(3.dp.toPx()))
-            x += w
-        }
-    }
-    Spacer(Modifier.height(6.dp))
-    // The top 3, then the grey groups (Uncategorised / No account / Cash).
-    val shown = slices.filterNot { it.muted }.take(3) + slices.filter { it.muted }.take(if (by == SplitBy.CATEGORY) 1 else 2)
-    shown.forEachIndexed { i, sl ->
-        if (i > 0) Hairline()
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(sl.key) }.padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Dot(sl.color, 10.dp)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                sl.label + if (sl.muted && sl.count > 0) " · ${sl.count}" else "",
-                style = MaterialTheme.typography.bodyMedium, fontWeight = if (sl.muted) null else FontWeight.Medium,
-                color = if (sl.muted) C.ink2 else C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-            val limit = sl.limit
-            if (limit != null) {
-                val lvl = when {
-                    sl.total > limit -> StatusLevel.CRITICAL
-                    sl.total > limit * 0.8 -> StatusLevel.WARNING
-                    else -> null
-                }
-                if (lvl != null) {
-                    TagPill(if (lvl == StatusLevel.CRITICAL) "Over limit" else "Near limit", statusSoft(lvl), if (lvl == StatusLevel.CRITICAL) C.criticalText else C.ink)
-                    Spacer(Modifier.width(8.dp))
+    Spacer(Modifier.height(8.dp))
+    AppCard(padding = 0.dp) {
+        Column {
+            Canvas(Modifier.fillMaxWidth().padding(16.dp).height(10.dp)) {
+                var x = 0f
+                val gap = 2.dp.toPx()
+                slices.forEach { sl ->
+                    val w = (sl.total / total * size.width).toFloat()
+                    if (w > gap + 0.5f) drawRoundRect(sl.color, Offset(x, 0f), Size(w - gap, size.height), CornerRadius(2.dp.toPx()))
+                    x += w
                 }
             }
-            Text(
-                money(sl.total) + (limit?.let { " / ${money(it)}" } ?: ""),
-                style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = if (sl.muted) C.ink2 else C.ink,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text("${(sl.total / total * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink2, modifier = Modifier.width(34.dp))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = C.ink2)
+            // The top 3, then the grey groups (Uncategorised / No account / Cash).
+            val shown = slices.filterNot { it.muted }.take(3) + slices.filter { it.muted }.take(if (by == SplitBy.CATEGORY) 1 else 2)
+            shown.forEach { sl ->
+                Hairline()
+                SliceRow(sl, total) { onOpen(sl.key) }
+            }
         }
+    }
+}
+
+@Composable
+private fun SliceRow(sl: Slice, total: Double, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dot(sl.color, 8.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            sl.label + if (sl.muted && !sl.toSort && sl.count > 0) " · ${sl.count}" else "",
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+            color = if (sl.muted) C.ink2 else C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        val limit = sl.limit
+        val pill = when {
+            sl.toSort -> "${sl.count} to sort" to Tone.WARNING
+            limit != null && sl.total > limit -> "Over limit" to Tone.CRITICAL
+            limit != null && sl.total > limit * 0.8 -> "Near limit" to Tone.WARNING
+            else -> null
+        }
+        if (pill != null) { StatusPill(pill.first, pill.second, dot = false); Spacer(Modifier.width(8.dp)) }
+        Text(money(sl.total), style = MaterialTheme.typography.bodyMedium.merge(Tnum), fontWeight = FontWeight.SemiBold, color = C.ink)
+        limit?.let { Text(" / ${money(it)}", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink3) }
+        Text(
+            "${(sl.total / total * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink3,
+            textAlign = TextAlign.End, modifier = Modifier.width(40.dp),
+        )
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = C.ink3)
     }
 }
 
@@ -318,79 +308,48 @@ private fun WhereItWent(cr: CategoryReport, s: UiState, inPeriod: List<Payment>,
 private fun Regrets(inPeriod: List<Payment>, r: Report, onSeeAll: () -> Unit, onOpen: (String) -> Unit) {
     val regrets = inPeriod.filter { it.worth == false && !it.isRefund }
     val groups = regrets.groupBy { Insights.normalizePayee(it.payee) }
-    val shape = MaterialTheme.shapes.extraLarge
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(if (regrets.isEmpty()) C.surface else C.criticalSoft)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        SectionTitle("Regrets")
+    // Only the top 2 payees fit; "See all" opens every regret, so none is hidden without a cue.
+    SectionTitle("Regrets", extra = "This month", trailing = if (groups.size > 2) ({
+        LinkButton("See all ${regrets.size}", trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight, onClick = onSeeAll)
+    }) else null)
+    Spacer(Modifier.height(8.dp))
+    AppCard(padding = 0.dp) {
         if (regrets.isEmpty()) {
-            Spacer(Modifier.height(6.dp))
             Text(
                 if (inPeriod.any { it.worth != null }) "Nothing marked as regret this month." else "Rate payments in the evening review to see what you regret.",
-                style = MaterialTheme.typography.bodyMedium, color = C.ink2,
+                style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.padding(16.dp),
             )
-            return@Column
+            return@AppCard
         }
         val total = regrets.sumOf { it.amount }
-        Spacer(Modifier.height(4.dp))
-        // Only the top 2 payees fit below; "See all" opens every regret, so none is hidden without a cue.
-        // It sits beside the total (same height as the 48dp link), so the card doesn't grow.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Figure(money(total), C.criticalText, Modifier.weight(1f))
-            if (groups.size > 2) {
-                LinkButton("See all ${regrets.size}", trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight, onClick = onSeeAll)
+        Column {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Bottom) {
+                Figure(money(total), C.criticalText, Modifier.alignByBaseline())
+                Text(
+                    "  on ${regrets.size} payment${if (regrets.size == 1) "" else "s"}" +
+                        (r.hourlyRate?.let { " · ${(total / it).roundToInt()} h of work" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall, color = C.ink2, modifier = Modifier.alignByBaseline(),
+                )
             }
-        }
-        Text(
-            "on ${regrets.size} payment${if (regrets.size == 1) "" else "s"}" +
-                (r.hourlyRate?.let { " · ${(total / it).roundToInt()} h of work" } ?: ""),
-            style = MaterialTheme.typography.bodyMedium, color = C.ink2,
-        )
-        Spacer(Modifier.height(8.dp))
-        groups
-            .map { (_, ps) -> ps.first() to ps }
-            .sortedByDescending { (_, ps) -> ps.sumOf { it.amount } }
-            .take(2)
-            .forEach { (first, ps) ->
-                Hairline()
-                val latest = ps.maxBy { it.timeMillis }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(latest.id) }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CategoryTile(first.categoryId, first.payee, size = 40.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(payeeTitle(first.payee), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (ps.size > 1) Text("${ps.size}×  ", style = MaterialTheme.typography.bodySmall, color = C.ink2)
-                    Text(money(ps.sumOf { it.amount }), style = MaterialTheme.typography.bodyMedium.merge(Tnum), fontWeight = FontWeight.Medium, color = C.ink)
+            groups
+                .map { (_, ps) -> ps.first() to ps }
+                .sortedByDescending { (_, ps) -> ps.sumOf { it.amount } }
+                .take(2)
+                .forEach { (first, ps) ->
+                    Hairline()
+                    val latest = ps.maxBy { it.timeMillis }
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { onOpen(latest.id) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CategoryTile(first.categoryId, first.payee, size = 32.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(payeeTitle(first.payee), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (ps.size > 1) Text("${ps.size}×  ", style = MaterialTheme.typography.bodySmall, color = C.ink3)
+                        Text(money(ps.sumOf { it.amount }), style = MaterialTheme.typography.bodyMedium.merge(Tnum), fontWeight = FontWeight.SemiBold, color = C.ink)
+                    }
                 }
-            }
-    }
-}
-
-@Composable
-private fun ListLine(
-    label: String,
-    meta: String?,
-    value: String,
-    valueColor: Color = C.ink,
-    metaColor: Color = C.ink2,
-    trendUp: Boolean? = null,
-    metaTrendUp: Boolean? = null,
-) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (meta != null) {
-                Spacer(Modifier.width(8.dp))
-                if (metaTrendUp != null) TrendIcon(metaTrendUp, metaColor)
-                Text(meta, style = MaterialTheme.typography.labelMedium, color = metaColor)
-            }
         }
-        Spacer(Modifier.width(12.dp))
-        if (trendUp != null) TrendIcon(trendUp, valueColor)
-        Text(value, style = MaterialTheme.typography.bodyMedium.merge(Tnum), fontWeight = FontWeight.Medium, color = valueColor)
     }
 }
 

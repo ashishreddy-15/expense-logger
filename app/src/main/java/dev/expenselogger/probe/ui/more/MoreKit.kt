@@ -1,5 +1,9 @@
 package dev.expenselogger.probe.ui.more
 
+import dev.expenselogger.probe.ui.statusColor
+import dev.expenselogger.probe.ui.GhostButton
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,26 +35,18 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -62,7 +58,6 @@ import dev.expenselogger.probe.ui.AppCard
 import dev.expenselogger.probe.ui.BtnContent
 import dev.expenselogger.probe.ui.BtnSize
 import dev.expenselogger.probe.ui.btnPadding
-import dev.expenselogger.probe.ui.btnShapes
 import dev.expenselogger.probe.ui.C
 import dev.expenselogger.probe.ui.Choice
 import dev.expenselogger.probe.ui.ConnectedChoice
@@ -77,7 +72,7 @@ import dev.expenselogger.probe.ui.Tnum
 import dev.expenselogger.probe.ui.statusSoft
 
 // =====================================================================================
-// Settings building blocks, Material 3: grouped rounded cards of ListItem rows, leading
+// Settings building blocks: grouped bordered cards of rows, leading
 // icons on top-level rows, chevrons on navigation rows, switches / checkboxes for
 // choices, real buttons for every action. Group headers use SectionTitle.
 // =====================================================================================
@@ -160,15 +155,11 @@ fun Chevron() {
     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.ink2)
 }
 
-/** Group header: the shared [SectionTitle] (accent colour is reserved for tappable things). */
+/** Group header: the shared [SectionTitle] (small uppercase label). */
 @Composable
 fun GroupLabel(text: String) {
     SectionTitle(text, Modifier.padding(start = TextInset, top = Dimens.SectionGap, bottom = 6.dp))
 }
-
-/** Vertical gap between two groups that have no label. */
-@Composable
-fun GroupGap() = Spacer(Modifier.height(12.dp))
 
 /** A rounded card of rows: no inner padding, rows bring their own, dividers between. */
 @Composable
@@ -281,10 +272,11 @@ fun Callout(
     }
     val tint = when (level) {
         StatusLevel.GOOD -> C.goodText
-        StatusLevel.WARNING -> C.ink
+        StatusLevel.WARNING -> C.warningText
         StatusLevel.CRITICAL -> C.criticalText
     }
-    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = statusSoft(level), contentColor = C.ink)) {
+    val shape = MaterialTheme.shapes.large
+    Surface(modifier.fillMaxWidth(), shape = shape, color = statusSoft(level), contentColor = C.ink, border = BorderStroke(1.dp, statusColor(level).copy(alpha = 0.35f))) {
         Row(Modifier.padding(start = 16.dp, top = 14.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
             Icon(icon, null, Modifier.padding(top = 2.dp), tint = tint)
             Spacer(Modifier.width(12.dp))
@@ -301,16 +293,17 @@ fun Callout(
     }
 }
 
-/** Compact filled button for the one main inline action. */
+/** Compact indigo button for the one main inline action. */
 @Composable
 fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     Button(
-        onClick = onClick, shapes = btnShapes(BtnSize.SMALL), contentPadding = btnPadding(BtnSize.SMALL, icon != null),
+        onClick = onClick, shape = MaterialTheme.shapes.medium, contentPadding = btnPadding(BtnSize.SMALL, icon != null),
+        colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
         modifier = modifier.heightIn(min = BtnSize.SMALL.height),
     ) { BtnContent(text, icon, BtnSize.SMALL) }
 }
 
-/** Compact tonal button for inline secondary actions; [destructive] uses the error container. */
+/** Compact grey button for inline secondary actions; [destructive] makes it red. */
 @Composable
 fun TonalAction(
     text: String,
@@ -320,13 +313,7 @@ fun TonalAction(
     enabled: Boolean = true,
     destructive: Boolean = false,
 ) {
-    FilledTonalButton(
-        onClick = onClick, modifier = modifier.heightIn(min = BtnSize.SMALL.height), enabled = enabled,
-        shapes = btnShapes(BtnSize.SMALL), contentPadding = btnPadding(BtnSize.SMALL, icon != null),
-        colors = if (destructive) ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ) else ButtonDefaults.filledTonalButtonColors(),
-    ) { BtnContent(text, icon, BtnSize.SMALL) }
+    GhostButton(text, modifier, icon = icon, size = BtnSize.SMALL, enabled = enabled, destructive = destructive, onClick = onClick)
 }
 
 /** One line of help under a card (not interactive). */
@@ -367,7 +354,7 @@ fun Field(
     )
 }
 
-/** Single choice: an Expressive connected button group. */
+/** Single choice: a segmented control. */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     ConnectedChoice(options.map { (v, l) -> Choice(v, l) }, selected, onSelect)

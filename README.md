@@ -32,7 +32,7 @@ Today · Month · Review · Settings (sample data).
 
 ## The app
 
-Kept small on purpose: each screen answers one question without scrolling. The look is "calm & solid", in light and dark: warm paper background, white cards, a near-black main button, bold numbers in the system font. Colour is kept for meaning (green / amber / red status, category dots), so it stands out. Anything you can tap looks like a button, an underlined link, or a row with a chevron or switch. Read at the top, act at the bottom: navigation (Today · Month · Settings) and actions sit in the thumb zone, and you can swipe between Today and Month.
+Kept small on purpose: each screen answers one question without scrolling. The look is Linear-style, in light and dark, built so each screen reads at first glance: a header says where you are with a status pill (On track / Close to limit / Spending too fast), every block has a small uppercase label and sits in a bordered card, side numbers are labelled tiles (TOMORROW, STREAK, TO REVIEW), and status is a coloured pill. Indigo always means "you can tap this"; green / amber / red always mean status. Anything you can tap looks like a button, indigo text, or a row with a chevron or switch. Read at the top, act at the bottom: navigation (Today · Month · Settings) and actions sit in the thumb zone, and you can swipe between Today and Month.
 
 - **Today**: what's left to spend today, and what today's spending does to tomorrow's limit. Today's payments. A bottom dock holds the day's one action, **Review today**, plus **+ Cash** for spends with no SMS.
 - **Month**: where you'll land at this pace, what you regretted, and where the money went (top categories, optional limits).

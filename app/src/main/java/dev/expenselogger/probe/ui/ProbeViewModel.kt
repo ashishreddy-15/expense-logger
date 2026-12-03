@@ -43,9 +43,7 @@ import dev.expenselogger.probe.parser.NotSpendingReason
 import dev.expenselogger.probe.parser.ParseResult
 import dev.expenselogger.probe.parser.ParserConfig
 import dev.expenselogger.probe.parser.SeenTxn
-import dev.expenselogger.probe.parser.SenderInfo
 import dev.expenselogger.probe.parser.SenderKind
-import dev.expenselogger.probe.parser.Senders
 import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.parser.TxnKind
 import kotlinx.coroutines.Dispatchers

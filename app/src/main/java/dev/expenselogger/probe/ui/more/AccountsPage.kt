@@ -1,5 +1,7 @@
 package dev.expenselogger.probe.ui.more
 
+import dev.expenselogger.probe.ui.Tone
+import dev.expenselogger.probe.ui.StatusPill
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,7 +21,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.CreditCard
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.AlertDialog
@@ -51,15 +52,10 @@ import dev.expenselogger.probe.data.SimRepo
 import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.ui.C
 import dev.expenselogger.probe.ui.Dimens
-import dev.expenselogger.probe.ui.Hairline
-import dev.expenselogger.probe.ui.PaymentDetails
-import dev.expenselogger.probe.ui.PaymentRow
 import dev.expenselogger.probe.ui.ProbeViewModel
 import dev.expenselogger.probe.ui.SheetTitle
-import dev.expenselogger.probe.ui.Tnum
 import dev.expenselogger.probe.ui.UiState
 import dev.expenselogger.probe.ui.maskAcct
-import dev.expenselogger.probe.util.money
 
 /** Accounts you listed, as a set of digits ("1234, 5678" in [UiState.myAccounts]). */
 fun myAccountSet(s: UiState): Set<String> = s.myAccounts.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -88,11 +84,7 @@ fun AccountSummary.shortName(): String = name ?: suggested ?: maskAcct(digits)
 /** Settings home subtitle: "3 accounts · 1 to review". */
 fun accountsSummary(r: AccountsReport): String {
     val n = r.accounts.size
-    val parts = buildList {
-        add(if (n == 0) "Add your accounts and cards" else "$n account${if (n == 1) "" else "s"}")
-        if (r.toReview > 0) add("${r.toReview} to review")
-    }
-    return parts.joinToString(" · ")
+    return if (n == 0) "Add your accounts and cards" else "$n account${if (n == 1) "" else "s"}"
 }
 
 /**
@@ -353,35 +345,30 @@ private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) {
 @Composable
 fun AccountsCard(r: AccountsReport, onClick: () -> Unit) {
     val attention = r.toReview > 0
-    androidx.compose.material3.Card(
+    // Same bordered card as the rest; when something needs you, an indigo border and a "N to review" pill.
+    androidx.compose.material3.Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = if (attention) MaterialTheme.colorScheme.primaryContainer else C.surface,
-            contentColor = if (attention) MaterialTheme.colorScheme.onPrimaryContainer else C.ink,
-        ),
+        color = C.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (attention) C.accent else C.line),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.CreditCard, null, tint = if (attention) MaterialTheme.colorScheme.onPrimaryContainer else C.ink2)
+            Icon(Icons.Outlined.CreditCard, null, tint = if (attention) C.accentText else C.ink2)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text("Accounts & cards", style = MaterialTheme.typography.bodyLarge)
+                Text("Accounts & cards", style = MaterialTheme.typography.bodyLarge, color = C.ink)
                 Text(
-                    accountsSummary(r), style = MaterialTheme.typography.bodyMedium,
-                    color = if (attention) MaterialTheme.colorScheme.onPrimaryContainer else C.ink2,
+                    accountsSummary(r), style = MaterialTheme.typography.bodyMedium, color = C.ink2,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             if (attention) {
                 Spacer(Modifier.width(8.dp))
-                androidx.compose.material3.Badge(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) { Text("${r.toReview}", modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) }
+                StatusPill("${r.toReview} to review", Tone.ACCENT)
             }
             Spacer(Modifier.width(4.dp))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = if (attention) MaterialTheme.colorScheme.onPrimaryContainer else C.ink2)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.ink2)
         }
     }
 }

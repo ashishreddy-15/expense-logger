@@ -2,7 +2,6 @@ package dev.expenselogger.probe.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -156,7 +155,7 @@ fun SmsLogPage(
                 SmsFilter.entries.forEach { f -> Chip(f.label, filter == f) { filter = f } }
             }
         }
-        if (shown.isEmpty()) item { EmptyState("", "Nothing here", "No messages match this filter.") }
+        if (shown.isEmpty()) item { EmptyState("Nothing here", "No messages match this filter.") }
         items(shown, key = { it.sms.id }) { r ->
             val t = r.result as? ParseResult.Transaction
             val action = when (t?.kind) {
@@ -214,7 +213,7 @@ private fun MessageRow(
                         },
                     )
                     Spacer(Modifier.width(10.dp))
-                    Pill(label + if (result.upiLite) " · UPI Lite" else "")
+                    StatusPill(label + if (result.upiLite) " · UPI Lite" else "", Tone.NEUTRAL, dot = false)
                 }
                 Text(
                     listOfNotNull(
@@ -243,7 +242,7 @@ private fun MessageRow(
 @Composable
 fun SendersPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onToggle: (String) -> Unit) {
     SettingsPage("Bank senders", pad, onBack, intro = "Tick your banks and cards. Senders ending in -P are ads and always skipped.") {
-        if (s.senders.isEmpty()) item { AppCard { EmptyState("", "No senders yet", "Read your SMS first.") } }
+        if (s.senders.isEmpty()) item { AppCard { EmptyState("No senders yet", "Read your SMS first.") } }
         else item {
             RowsCard {
                 s.senders.forEachIndexed { i, h ->

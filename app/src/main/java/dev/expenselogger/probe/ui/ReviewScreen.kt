@@ -5,10 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
@@ -19,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import dev.expenselogger.probe.ledger.Category
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,36 +24,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupScope
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Block
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.ledger.CategorySource
@@ -113,7 +95,7 @@ fun ReviewContent(
 
     Column(Modifier.fillMaxSize().padding(pad)) {
         var asking by rememberSaveable(current?.id) { mutableStateOf(false) }
-        PageHeader(if (current == null) "Review today" else "", onBack = { a.nav(Tab.TODAY) }, trailing = {
+        PageHeader("Review today", onBack = { a.nav(Tab.TODAY) }, trailing = {
             if (current != null) {
                 if (current.source == PaymentSource.SMS) LinkButton("Not spending\u2026") { asking = true }
             }
@@ -127,11 +109,11 @@ fun ReviewContent(
             asking = false
             handled = handled + current.id
         }
-        Column(Modifier.padding(horizontal = Dimens.Gutter)) {
+        Column(Modifier.padding(horizontal = Dimens.Gutter).padding(top = 12.dp)) {
             val done = (total - queue.size).coerceAtLeast(0)
             Text("${done + 1} of $total", style = MaterialTheme.typography.labelMedium, color = C.ink2)
             Spacer(Modifier.height(6.dp))
-            ThinProgress(if (total == 0) 0f else done.toFloat() / total, C.primary, height = 3.dp)
+            ThinProgress(if (total == 0) 0f else done.toFloat() / total, C.accent, height = 3.dp)
         }
         AnimatedContent(
             targetState = current,
@@ -145,7 +127,7 @@ fun ReviewContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onDone: () -> Unit) {
     val payeeKnown = p.payee != null && Insights.normalizePayee(p.payee) != Insights.UNKNOWN_PAYEE
@@ -179,7 +161,7 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
            }
            Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("Category · optional", Modifier.weight(1f, fill = false))
+                SectionTitle("Category", Modifier.weight(1f, fill = false), extra = "Optional")
                 if (p.categorySource == CategorySource.PAYEE_RULE) {
                     Text("  set from ${payeeTitle(p.payee)}", style = MaterialTheme.typography.labelMedium, color = C.ink2)
                 }
@@ -200,23 +182,10 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
           }
         }
         // No question: Regret is the only verdict; Next means "fine, move on" (recorded as no regret,
-        // so it isn't asked again). Expressive button group: the button you press widens.
-        ButtonGroup(overflowIndicator = {}, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            customItem(
-                buttonGroupContent = {
-                    BigChoice("Regret", C.criticalSoft, C.criticalText, icon = Icons.Filled.Close) { a.setWorth(p.id, false); onDone() }
-                },
-                menuContent = {},
-            )
-            customItem(
-                buttonGroupContent = {
-                    BigChoice(
-                        "Next", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer,
-                        trailingIcon = Icons.AutoMirrored.Filled.ArrowForward,
-                    ) { a.setWorth(p.id, true); onDone() }
-                },
-                menuContent = {},
-            )
+        // so it isn't asked again).
+        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("Regret", Modifier.weight(1f), icon = Icons.Filled.Close, destructive = true) { a.setWorth(p.id, false); onDone() }
+            PrimaryButton("Next", Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.ArrowForward) { a.setWorth(p.id, true); onDone() }
         }
     }
     if (moreOpen) ModalBottomSheet(onDismissRequest = { moreOpen = false }) {
@@ -226,27 +195,6 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
             CategoryGrid(s.categories, p.categoryId) { c -> pick(c); moreOpen = false }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ButtonGroupScope.BigChoice(
-    label: String,
-    fill: Color,
-    ink: Color,
-    icon: ImageVector? = null,
-    trailingIcon: ImageVector? = null,
-    onClick: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Button(
-        onClick = onClick,
-        shapes = btnShapes(BtnSize.MEDIUM),
-        interactionSource = interaction,
-        contentPadding = btnPadding(BtnSize.MEDIUM, icon != null),
-        modifier = Modifier.weight(1f).animateWidth(interaction).heightIn(min = BtnSize.MEDIUM.height),
-        colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
-    ) { BtnContent(label, icon, BtnSize.MEDIUM, trailingIcon) }
 }
 
 /** Summary once nothing is left: today's total, what was regretted, and close the day. */

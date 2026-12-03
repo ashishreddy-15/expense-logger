@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
@@ -46,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.ledger.Payment
@@ -175,7 +173,7 @@ private fun Option(
 ) {
     Column(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
-            .background(if (selected) C.primarySoft else C.surface2.copy(alpha = 0.5f))
+            .background(if (selected) C.accentSoft else C.surface2.copy(alpha = 0.5f))
             .selectable(selected, role = Role.RadioButton, onClick = onSelect)
             .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
     ) {

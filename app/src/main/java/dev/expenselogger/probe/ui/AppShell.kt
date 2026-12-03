@@ -2,9 +2,7 @@ package dev.expenselogger.probe.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
@@ -32,16 +29,8 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,16 +44,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Destinations. Notifications deep-link with Intent extra [EXTRA_OPEN] = enum name, so the
@@ -171,50 +158,76 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
 }
 
 /**
- * Today · Month · Settings, in the thumb zone. Same colour as the screen with a hairline on top;
- * the selected tab is full ink with a filled icon, the others faded (no pill).
+ * Today · Month · Settings, in the thumb zone: a surface bar with a hairline on top; the
+ * active tab is ink with a filled icon and an indigo line above it, the others grey.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BottomBar(tab: Tab, onTab: (Tab) -> Unit) {
-    androidx.compose.material3.HorizontalDivider(color = C.line)
-    ShortNavigationBar(containerColor = C.background) {
-        listOf(Tab.TODAY, Tab.INSIGHTS, Tab.MORE).forEach { t ->
-            val selected = t == tab
-            ShortNavigationBarItem(
-                selected = selected,
-                onClick = { onTab(t) },
-                icon = {
-                    Icon(
-                        when (t) {
-                            Tab.TODAY -> if (selected) Icons.Filled.Today else Icons.Outlined.Today
-                            Tab.INSIGHTS -> if (selected) Icons.Filled.BarChart else Icons.Outlined.BarChart
-                            else -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
-                        },
-                        contentDescription = null,
-                    )
-                },
-                label = { Text(t.label, style = MaterialTheme.typography.labelMedium, color = if (selected) C.ink else C.ink2) },
-                colors = androidx.compose.material3.ShortNavigationBarItemDefaults.colors().copy(
-                    selectedIconColor = C.ink, selectedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unselectedIconColor = C.ink2, unselectedTextColor = C.ink2,
-                ),
-            )
+    Column(Modifier.fillMaxWidth().background(C.surface)) {
+        Hairline()
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp)) {
+            listOf(Tab.TODAY, Tab.INSIGHTS, Tab.MORE).forEach { t ->
+                val selected = t == tab
+                Box(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .selectable(selected = selected, role = Role.Tab) { onTab(t) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) Box(Modifier.align(Alignment.TopCenter).width(28.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(C.accent))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(
+                            when (t) {
+                                Tab.TODAY -> if (selected) Icons.Filled.Today else Icons.Outlined.Today
+                                Tab.INSIGHTS -> if (selected) Icons.Filled.BarChart else Icons.Outlined.BarChart
+                                else -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
+                            },
+                            contentDescription = null,
+                            tint = if (selected) C.ink else C.ink3,
+                        )
+                        Text(
+                            t.label, style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) C.ink else C.ink3,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
-/** Header for pages: Material top app bar with optional back arrow + title + optional trailing actions. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Top of Today, Month and Settings: "■ Expenses / Today" says where you are, [status] (a
+ * StatusPill) says how you're doing. Hairline below, like every block.
+ */
+@Composable
+fun ScreenHeader(screen: String, status: (@Composable () -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = Dimens.Gutter),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(C.accent))
+            Spacer(Modifier.width(8.dp))
+            Text("Expenses", style = MaterialTheme.typography.titleSmall, color = C.ink)
+            Text("  /  ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Normal, color = C.ink3)
+            Text(screen, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = C.ink2, modifier = Modifier.weight(1f))
+            status?.invoke()
+        }
+        Hairline()
+    }
+}
+
+/** Header for Settings pages: back arrow + title (+ trailing actions); without [onBack] it is the [ScreenHeader]. */
 @Composable
 fun PageHeader(title: String, onBack: (() -> Unit)?, trailing: @Composable () -> Unit = {}) {
-    TopAppBar(
-        title = { Text(title) },
-        navigationIcon = {
-            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-        },
-        actions = { trailing() },
-        windowInsets = WindowInsets(0, 0, 0, 0),
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = C.background),
-    )
+    if (onBack == null) { ScreenHeader(title) { trailing() }; return }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = C.ink) }
+            Text(title, style = MaterialTheme.typography.titleMedium, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            trailing()
+        }
+        Hairline()
+    }
 }
