@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
@@ -366,17 +367,23 @@ fun Chip(label: String, selected: Boolean, dot: Color? = null, onClick: () -> Un
     )
 }
 
-/** Two-way choice: Regret | No regret, as an Expressive connected button group. Tapping the active side clears it. */
+/**
+ * The one verdict on a payment: Regret, on or off (a toggle button that fills red when on).
+ * Turning it off records "no regret", so the payment isn't asked about again.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun WorthToggle(worth: Boolean?, onChange: (Boolean?) -> Unit) {
-    ConnectedChoice(
-        options = listOf(
-            Choice(false, "Regret", Icons.Filled.Close, C.criticalSoft, C.criticalText),
-            Choice(true, "No regret", Icons.Filled.Check, C.goodSoft, C.goodText),
+fun RegretToggle(regret: Boolean, onChange: (Boolean) -> Unit) {
+    ToggleButton(
+        checked = regret, onCheckedChange = onChange,
+        shapes = ToggleButtonDefaults.shapesFor(BtnSize.SMALL.height),
+        modifier = Modifier.heightIn(min = 48.dp),
+        colors = ToggleButtonDefaults.colors(
+            checkedContainerColor = C.criticalSoft, checkedContentColor = C.criticalText,
         ),
-        selected = worth,
-        onSelect = { v -> onChange(if (worth == v) null else v) },
-    )
+    ) {
+        BtnContent(if (regret) "Regretted" else "Mark as regret", if (regret) Icons.Filled.Close else Icons.Outlined.ThumbDown, BtnSize.SMALL)
+    }
 }
 
 /** One option of a [ConnectedChoice]; [checkedFill]/[checkedInk] override the accent (e.g. status colours). */
@@ -561,8 +568,7 @@ fun PaymentSheet(
                 Text("${payeeTitle(payment.payee)} · ${whenLabel(payment.timeMillis)}", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
             }
             if (!payment.isRefund) {
-                Question("Any regret?")
-                WorthToggle(payment.worth, onWorth)
+                RegretToggle(payment.worth == false) { regret -> onWorth(if (regret) false else true) }
             }
             Label("Category")
             CategoryGrid(categories, payment.categoryId) { c -> onCategorize(if (c.id == payment.categoryId) null else c.id, remember) }

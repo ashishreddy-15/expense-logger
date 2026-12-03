@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -59,6 +61,12 @@ class MainScreensScreenshotTest {
     }
     @Test fun notSpendingOwnDark() = shot("main-not-spending-own-dark", dark = true) {
         NotSpendingContent("ASHA RAO", null, onPick = { _, _ -> }, initial = dev.expenselogger.probe.parser.NotSpendingReason.OWN_MONEY)
+    }
+    @Test fun regretToggle() = shot("main-regret-toggle-light") {
+        androidx.compose.foundation.layout.Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            RegretToggle(false) {}
+            RegretToggle(true) {}
+        }
     }
     @Test fun undoBar() = shot("main-undo-light") {
         Tabbed(Tab.TODAY) {

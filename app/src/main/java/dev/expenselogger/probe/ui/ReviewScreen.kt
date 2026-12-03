@@ -39,6 +39,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
@@ -115,7 +116,6 @@ fun ReviewContent(
         PageHeader(if (current == null) "Review today" else "", onBack = { a.nav(Tab.TODAY) }, trailing = {
             if (current != null) {
                 if (current.source == PaymentSource.SMS) LinkButton("Not spending\u2026") { asking = true }
-                LinkButton("Skip") { handled = handled + current.id }
             }
         })
         if (current == null) {
@@ -199,19 +199,21 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
            }
           }
         }
-        Question("Any regret?")
-        Spacer(Modifier.height(12.dp))
-        // Expressive button group: the answer you press widens, then you move on.
+        // No question: Regret is the only verdict; Next means "fine, move on" (recorded as no regret,
+        // so it isn't asked again). Expressive button group: the button you press widens.
         ButtonGroup(overflowIndicator = {}, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             customItem(
                 buttonGroupContent = {
-                    BigChoice("Regret", Icons.Filled.Close, C.criticalSoft, C.criticalText) { a.setWorth(p.id, false); onDone() }
+                    BigChoice("Regret", C.criticalSoft, C.criticalText, icon = Icons.Filled.Close) { a.setWorth(p.id, false); onDone() }
                 },
                 menuContent = {},
             )
             customItem(
                 buttonGroupContent = {
-                    BigChoice("No regret", Icons.Filled.Check, C.goodSoft, C.goodText) { a.setWorth(p.id, true); onDone() }
+                    BigChoice(
+                        "Next", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer,
+                        trailingIcon = Icons.AutoMirrored.Filled.ArrowForward,
+                    ) { a.setWorth(p.id, true); onDone() }
                 },
                 menuContent = {},
             )
@@ -228,16 +230,23 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ButtonGroupScope.BigChoice(label: String, icon: ImageVector, fill: Color, ink: Color, onClick: () -> Unit) {
+private fun ButtonGroupScope.BigChoice(
+    label: String,
+    fill: Color,
+    ink: Color,
+    icon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         shapes = btnShapes(BtnSize.MEDIUM),
         interactionSource = interaction,
-        contentPadding = btnPadding(BtnSize.MEDIUM, true),
+        contentPadding = btnPadding(BtnSize.MEDIUM, icon != null),
         modifier = Modifier.weight(1f).animateWidth(interaction).heightIn(min = BtnSize.MEDIUM.height),
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
-    ) { BtnContent(label, icon, BtnSize.MEDIUM) }
+    ) { BtnContent(label, icon, BtnSize.MEDIUM, trailingIcon) }
 }
 
 /** Summary once nothing is left: today's total, what was regretted, and close the day. */
