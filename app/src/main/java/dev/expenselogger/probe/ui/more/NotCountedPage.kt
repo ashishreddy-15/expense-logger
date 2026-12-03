@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,7 +80,7 @@ fun NotCountedPage(s: UiState, vm: ProbeViewModel, pad: PaddingValues, onBack: (
         }
         item { Spacer(Modifier.height(12.dp)) }
         item {
-            RowsCard { SettingsRow("Find a transfer in the message log", null, onClick = onOpenLog) }
+            RowsCard { SettingsRow("Search the message log", null, onClick = onOpenLog, icon = Icons.Outlined.Search) }
         }
 
         item { GroupLabel("Always ignored") }
@@ -126,7 +128,7 @@ private fun PatternRow(p: IgnorePattern, onRemove: () -> Unit) {
             )
         }
         Spacer(Modifier.width(12.dp))
-        OutlineButton("Stop", onRemove)
+        TonalAction("Stop", onRemove)
     }
 }
 
@@ -151,6 +153,6 @@ private fun MessageRow(r: SmsRow, onCount: () -> Unit) {
             Text("$why · ${whenLabel(r.sms.timeMillis)}", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
         }
         Spacer(Modifier.width(12.dp))
-        OutlineButton("Count it", onCount)
+        TonalAction("Count it", onCount)
     }
 }

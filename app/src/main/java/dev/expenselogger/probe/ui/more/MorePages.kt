@@ -11,13 +11,48 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.SyncAlt
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +72,6 @@ import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.SpendKind
 import dev.expenselogger.probe.ui.AppCard
 import dev.expenselogger.probe.ui.C
-import dev.expenselogger.probe.ui.GhostButton
 import dev.expenselogger.probe.ui.PermissionActions
 import dev.expenselogger.probe.ui.PrimaryButton
 import dev.expenselogger.probe.ui.StatusLevel
@@ -73,7 +107,12 @@ fun MoreHome(
     val remindersOn = r.dailyReview || r.weeklyRecap
     val notifBlocked = (remindersOn || s.nudges) && !s.hasPostNotifications
     // Settings is a bottom-bar tab: no back arrow (system back returns to Today).
-    SettingsPage("Settings", pad, onBack = null) {
+    SettingsPage(
+        "Settings", pad, onBack = null, bottomPadding = 8.dp,
+        trailing = {
+            IconButton(onClick = { onOpen(MorePage.ABOUT) }) { Icon(Icons.Outlined.PrivacyTip, contentDescription = "About & privacy") }
+        },
+    ) {
         if (!s.hasSms) item {
             Callout(
                 "SMS access is off", "Needed to find payments. Read-only.",
@@ -87,14 +126,13 @@ fun MoreHome(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         }
-        item { GroupLabel("Budget") }
         item {
             RowsCard {
                 val b = s.budget
                 SettingsRow(
                     "Budget",
                     b.monthlyBudget?.let { "${money(it)} a month · starts ${ordinal(b.periodStartDay)}" } ?: "Not set",
-                    onClick = { onOpen(MorePage.BUDGET) },
+                    onClick = { onOpen(MorePage.BUDGET) }, icon = Icons.Outlined.AccountBalanceWallet,
                 )
                 RowDivider()
                 val visible = s.categories.count { !it.hidden }
@@ -102,7 +140,7 @@ fun MoreHome(
                 SettingsRow(
                     "Categories",
                     "$visible shown" + if (limits > 0) " · $limits with a limit" else "",
-                    onClick = { onOpen(MorePage.CATEGORIES) },
+                    onClick = { onOpen(MorePage.CATEGORIES) }, icon = Icons.Outlined.Category,
                 )
                 RowDivider()
                 val parts = buildList {
@@ -113,7 +151,7 @@ fun MoreHome(
                 SettingsRow(
                     "Notifications",
                     if (parts.isEmpty()) "Off" else parts.joinToString(" · "),
-                    onClick = { onOpen(MorePage.NOTIFICATIONS) },
+                    onClick = { onOpen(MorePage.NOTIFICATIONS) }, icon = Icons.Outlined.NotificationsNone,
                 )
             }
         }
@@ -125,20 +163,20 @@ fun MoreHome(
                 SettingsRow(
                     "Accounts & SIMs",
                     (if (accounts.isEmpty()) "No accounts" else accounts.joinToString(", ") { "…$it" }) + " · $sims",
-                    onClick = { onOpen(MorePage.ACCOUNTS) },
+                    onClick = { onOpen(MorePage.ACCOUNTS) }, icon = Icons.Outlined.CreditCard,
                 )
                 RowDivider()
                 SettingsRow(
                     "Own transfers & ignored",
                     notCountedSummary(s),
-                    onClick = { onOpen(MorePage.NOT_COUNTED) },
+                    onClick = { onOpen(MorePage.NOT_COUNTED) }, icon = Icons.Outlined.SyncAlt,
                 )
                 RowDivider()
                 val senders = s.senders.count { it.inBankList }
                 SettingsRow(
                     "Bank senders",
                     if (senders == 0) "None yet" else "$senders sender" + if (senders > 1) "s" else "",
-                    onClick = { onOpen(MorePage.SENDERS) },
+                    onClick = { onOpen(MorePage.SENDERS) }, icon = Icons.Outlined.AccountBalance,
                 )
             }
         }
@@ -148,16 +186,10 @@ fun MoreHome(
                 SettingsRow(
                     "Scan period",
                     "Last ${s.scanDays} days" + if (s.scannedCount > 0) " · %,d read".format(s.scannedCount) else "",
-                    onClick = { onOpen(MorePage.SCAN) },
+                    onClick = { onOpen(MorePage.SCAN) }, icon = Icons.Outlined.History,
                 )
                 RowDivider()
-                SettingsRow("Message log", "Every SMS, and why some were skipped", onClick = { onOpen(MorePage.SMS_LOG) })
-            }
-        }
-        item { GroupGap() }
-        item {
-            RowsCard {
-                SettingsRow("About & privacy", "Everything stays on this phone", onClick = { onOpen(MorePage.ABOUT) })
+                SettingsRow("Message log", "Every SMS, and why some were skipped", onClick = { onOpen(MorePage.SMS_LOG) }, icon = Icons.Outlined.Sms)
             }
         }
     }
@@ -212,7 +244,7 @@ fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, o
         }
         item {
             Spacer(Modifier.height(24.dp))
-            PrimaryButton(if (changed) "Save" else "Saved", enabled = changed && dayOk) { onSave(edited) }
+            PrimaryButton(if (changed) "Save" else "Saved", enabled = changed && dayOk, icon = Icons.Filled.Check) { onSave(edited) }
         }
     }
 }
@@ -224,7 +256,11 @@ fun CategoriesPage(categories: List<Category>, pad: PaddingValues, onBack: () ->
     SettingsPage(
         "Categories", pad, onBack,
         intro = "Needs keep life running. Wants are choices.",
-        trailing = { HeaderAction("Add") { onEdit(null) } },
+        trailing = {
+            FilledTonalButton(onClick = { onEdit(null) }, modifier = Modifier.padding(end = 12.dp)) {
+                Icon(Icons.Filled.Add, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)); Text("Add")
+            }
+        },
     ) {
         val shown = categories.filterNot { it.hidden }
         val hidden = categories.filter { it.hidden }
@@ -248,15 +284,6 @@ fun CategoriesPage(categories: List<Category>, pad: PaddingValues, onBack: () ->
             }
         }
     }
-}
-
-/** Text action in a page header (48dp target), accent ink. */
-@Composable
-private fun HeaderAction(text: String, onClick: () -> Unit) {
-    Text(
-        text, style = MaterialTheme.typography.labelLarge, color = C.primary,
-        modifier = Modifier.heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 15.dp),
-    )
 }
 
 @Composable
@@ -308,7 +335,7 @@ fun CategoryEditPage(
         }
         item {
             Spacer(Modifier.height(24.dp))
-            PrimaryButton(if (category == null) "Add category" else "Save", enabled = name.isNotBlank()) {
+            PrimaryButton(if (category == null) "Add category" else "Save", enabled = name.isNotBlank(), icon = Icons.Filled.Check) {
                 onSave(
                     Category(
                         id = category?.id ?: newId(),
@@ -359,7 +386,7 @@ fun NotificationsPage(
                 SwitchRow("Evening check-in", "Sort and rate today's payments", r.dailyReview, { onChangeReminders(r.copy(dailyReview = it)) })
                 if (r.dailyReview) {
                     RowDivider()
-                    ValueRow("Time", clock(r.dailyReviewAt)) { picking = true }
+                    SettingsRow("Time", clock(r.dailyReviewAt), onClick = { picking = true }, icon = Icons.Outlined.Schedule)
                 }
                 RowDivider()
                 SwitchRow("Weekly recap", "Sundays at ${clock(r.dailyReviewAt)}", r.weeklyRecap, { onChangeReminders(r.copy(weeklyRecap = it)) })
@@ -374,16 +401,8 @@ fun NotificationsPage(
                 )
             }
         }
-        item { GroupLabel("Preview") }
-        item {
-            AppCard(padding = 16.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Spend Probe · now", style = MaterialTheme.typography.bodySmall, color = C.ink3)
-                    Text("₹349 spent · Swiggy", style = MaterialTheme.typography.titleMedium.merge(Tnum), color = C.ink)
-                    Text("₹380 left for today", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2)
-                }
-            }
-        }
+        item { Spacer(Modifier.height(20.dp)) }
+        item { NotificationPreview() }
     }
     if (picking) {
         TimeDialog(
@@ -395,17 +414,30 @@ fun NotificationsPage(
     }
 }
 
-/** "Time ......... 9:30 PM ›": label left, editable value right in ink. */
+/**
+ * A picture of the payment alert, drawn like a real Android notification on a tinted stage.
+ * Not interactive: no click, no ripple.
+ */
 @Composable
-private fun ValueRow(label: String, value: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun NotificationPreview() {
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(28.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = C.ink2, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyLarge.merge(Tnum), fontWeight = FontWeight.Medium, color = C.ink)
-        Spacer(Modifier.width(8.dp))
-        Chevron()
+        Text("EXAMPLE OF AN ALERT", style = MaterialTheme.typography.labelMedium, color = C.ink2, letterSpacing = 1.sp)
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(20.dp).background(C.primary, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.CurrencyRupee, null, Modifier.size(13.dp), tint = C.onPrimary)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("Spend Probe · now", style = MaterialTheme.typography.labelMedium, color = C.ink2)
+                }
+                Text("₹349 spent · Swiggy", style = MaterialTheme.typography.titleSmall.merge(Tnum), color = C.ink)
+                Text("₹380 left for today", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2)
+            }
+        }
     }
 }
 
@@ -415,25 +447,10 @@ fun TimeDialog(title: String, initialMinutes: Int, onDismiss: () -> Unit, onPick
     val st = rememberTimePickerState(initialHour = initialMinutes / 60, initialMinute = initialMinutes % 60, is24Hour = false)
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = C.surface,
-        shape = MaterialTheme.shapes.extraLarge,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge, color = C.ink) },
-        text = {
-            TimePicker(
-                st,
-                colors = TimePickerDefaults.colors(
-                    clockDialColor = C.surface2,
-                    selectorColor = C.primary,
-                    timeSelectorContainerColor = C.surface2,
-                    timeSelectorSelectedContainerColor = C.primarySoft,
-                    periodSelectorBorderColor = C.line,
-                    periodSelectorContainerColor = C.surface,
-                    periodSelectorSelectedContainerColor = C.primarySoft,
-                ),
-            )
-        },
-        confirmButton = { TextButton(onClick = { onPick(st.hour * 60 + st.minute) }) { Text("Set", color = C.primary) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = C.ink2) } },
+        title = { Text(title) },
+        text = { TimePicker(st) },
+        confirmButton = { TextButton(onClick = { onPick(st.hour * 60 + st.minute) }) { Text("Set") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -463,7 +480,7 @@ fun AccountsPage(
         item {
             RowsCard {
                 if (!s.hasPhone) {
-                    SettingsRow("SIM list not allowed", null, onClick = onAllowPhone, trailing = { AccentButton("Allow", onAllowPhone) })
+                    SettingsRow("SIM list not allowed", null, onClick = null, trailing = { AccentButton("Allow", onAllowPhone) })
                     RowDivider()
                 }
                 val buckets = s.sims.map { it.subId to it.label } + (SimRepo.UNKNOWN_SIM to "Old or unknown SIM")
@@ -480,7 +497,7 @@ fun AccountsPage(
 @Composable
 internal fun SaveRow(changed: Boolean, onSave: () -> Unit) {
     if (!changed) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { AccentButton("Save", onSave) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { AccentButton("Save", onSave, icon = Icons.Filled.Check) }
 }
 
 // ---------------------------------------------------------------- permissions
@@ -510,23 +527,25 @@ fun PermissionsPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, perms: P
     }
 }
 
-/** Title + reason; right side = "Allowed" mark or an action. [granted] null = unknown (opens a system page). */
+/** Title + reason; right side = "Allowed" mark or a button. [granted] null = unknown (opens a system page). */
 @Composable
 private fun PermRow(title: String, body: String, granted: Boolean?, action: String, onAction: () -> Unit, required: Boolean = false) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = C.ink)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = C.ink2)
-        }
-        Spacer(Modifier.width(12.dp))
-        when (granted) {
-            true -> StatusMark(StatusLevel.GOOD, "Allowed")
-            else -> if (required) AccentButton(action, onAction) else OutlineButton(action, onAction)
-        }
-    }
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        headlineContent = { Text(title, color = C.ink) },
+        supportingContent = { Text(body) },
+        trailingContent = {
+            when {
+                granted == true -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CheckCircle, null, Modifier.size(18.dp), tint = C.goodText)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Allowed", style = MaterialTheme.typography.labelLarge, color = C.ink)
+                }
+                required -> AccentButton(action, onAction)
+                else -> TonalAction(action, onAction)
+            }
+        },
+    )
 }
 
 // ---------------------------------------------------------------- scan period
@@ -541,7 +560,7 @@ fun ScanPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onSetDays: (Int
                     Stat("%,d".format(s.totals.count), "transactions", Modifier.weight(1f))
                     Stat(s.gaps.count { it.unexplained < 0 }.toString(), "balance gaps", Modifier.weight(1f))
                 }
-                Text("Last ${s.scanDays} days", style = MaterialTheme.typography.bodySmall, color = C.ink3)
+                Text("Last ${s.scanDays} days", style = MaterialTheme.typography.bodySmall, color = C.ink2)
             }
         }
         item { GroupLabel("How far back to read") }
@@ -554,7 +573,7 @@ fun ScanPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onSetDays: (Int
         }
         item {
             Spacer(Modifier.height(24.dp))
-            PrimaryButton(if (s.scanning) "Reading SMS…" else "Scan now", enabled = s.hasSms && !s.scanning) { onScan() }
+            PrimaryButton(if (s.scanning) "Reading SMS…" else "Scan now", enabled = s.hasSms && !s.scanning, icon = Icons.Outlined.Sync) { onScan() }
         }
     }
 }
@@ -581,13 +600,13 @@ fun AboutPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MoreP
     SettingsPage("About & privacy", pad, onBack, intro = "Turns your bank SMS into a daily picture of your spending.") {
         item {
             RowsCard {
-                AboutPoint("Stays on this phone", "No account, no cloud, no internet access.")
+                AboutPoint(Icons.Outlined.PhoneAndroid, "Stays on this phone", "No account, no cloud, no internet access.")
                 RowDivider()
-                AboutPoint("Read-only", "Never sends, deletes or changes a message.")
+                AboutPoint(Icons.Outlined.Visibility, "Read-only", "Never sends, deletes or changes a message.")
                 RowDivider()
-                AboutPoint("Never touches your bank", "Can't open banking or UPI apps, or move money.")
+                AboutPoint(Icons.Outlined.Lock, "Never touches your bank", "Can't open banking or UPI apps, or move money.")
                 RowDivider()
-                AboutPoint("Your data, your files", "Export to CSV any time from the message log.")
+                AboutPoint(Icons.Outlined.FileDownload, "Your data, your files", "Export to CSV any time from the message log.")
             }
         }
         item { GroupLabel("Diagnostics") }
@@ -597,20 +616,22 @@ fun AboutPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MoreP
                 SettingsRow(
                     "Permissions",
                     if (missing.isEmpty()) "All allowed" else null,
-                    onClick = { onOpen(MorePage.PERMISSIONS) },
+                    onClick = { onOpen(MorePage.PERMISSIONS) }, icon = Icons.Outlined.Info,
                     status = if (missing.isEmpty()) null else StatusLevel.WARNING to "Needs ${missing.joinToString(", ")}",
                 )
                 RowDivider()
-                SettingsRow("Notification log", "${s.notifs.size} payment notifications", onClick = { onOpen(MorePage.NOTIF_LOG) })
+                SettingsRow("Notification log", "${s.notifs.size} payment notifications", onClick = { onOpen(MorePage.NOTIF_LOG) }, icon = Icons.Outlined.NotificationsNone)
             }
         }
     }
 }
 
 @Composable
-private fun AboutPoint(title: String, body: String) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = C.ink)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = C.ink2)
-    }
+private fun AboutPoint(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String) {
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = { Icon(icon, null) },
+        headlineContent = { Text(title, color = C.ink) },
+        supportingContent = { Text(body) },
+    )
 }
