@@ -35,6 +35,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
+import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
@@ -107,6 +111,25 @@ import java.util.Locale
 //  - Cards are containers; tappable rows end in a chevron or a switch.
 // =====================================================================================
 
+/**
+ * Layout tokens: one value per job, used by every screen so nothing shifts between tabs.
+ *  - [Gutter]: left/right margin of every screen, sheet and Settings page.
+ *  - Corners: hero cards use MaterialTheme.shapes.extraLarge (28dp); every other card uses
+ *    [AppCard]'s shapes.large (16dp); sheets keep the ModalBottomSheet default.
+ */
+object Dimens {
+    val Gutter = 16.dp
+    /** Space between two sections of a screen. */
+    val SectionGap = 20.dp
+}
+
+/** Masked account / card number, the same everywhere: "··1234". */
+fun maskAcct(last4: String) = "··$last4"
+
+/** First letter or digit of a payee, for avatars ("*lity@ptybl" -> "L"); null if there is none. */
+fun payeeInitial(p: String?): String? =
+    payeeTitle(p).firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString()
+
 /** "SWIGGY LIMITED" -> "Swiggy Limited"; short all-caps brands stay ("PVR"). Null -> "Unknown payee". */
 fun payeeTitle(p: String?): String {
     val s = p?.trim().orEmpty()
@@ -153,17 +176,46 @@ fun AppCard(
     val inner: @Composable ColumnScope.() -> Unit = {
         Column(Modifier.fillMaxWidth().padding(padding), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
-    if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth(), colors = colors, content = inner)
-    else Card(modifier = modifier.fillMaxWidth(), colors = colors, content = inner)
+    val shape = MaterialTheme.shapes.large
+    if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, content = inner)
+    else Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, content = inner)
 }
 
-/** Small secondary-ink heading above a group, with an optional text action. */
+/**
+ * THE section heading, on every screen and Settings page: titleSmall in secondary ink.
+ * (Never the accent colour: accent text means "tappable".) [trailing] holds an optional
+ * status or action on the right. Adds no padding: the caller spaces sections.
+ */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = C.ink2, modifier = Modifier.weight(1f))
-        if (action != null) TextButton(onClick = onAction) { Text(action, style = MaterialTheme.typography.labelMedium) }
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.titleSmall, color = C.ink2, modifier = Modifier.weight(1f))
+        trailing?.invoke()
     }
+}
+
+/** A question the user answers right below it ("Was it worth it?"): titleMedium in ink. */
+@Composable
+fun Question(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.titleMedium, color = C.ink, modifier = modifier)
+}
+
+/** Title at the top of a bottom sheet. */
+@Composable
+fun SheetTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.titleLarge, color = C.ink, modifier = modifier)
+}
+
+/** Secondary figure (32sp, tabular): totals inside cards and sheets. The screen's main number is [HeroNumber]. */
+@Composable
+fun Figure(text: String, color: Color = C.ink, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.headlineLarge.merge(Tnum), color = color, modifier = modifier, maxLines = 1)
+}
+
+/** Trend arrow (Material icon, not a text glyph): up = spending more. */
+@Composable
+fun TrendIcon(up: Boolean, tint: Color, modifier: Modifier = Modifier) {
+    Icon(if (up) Icons.Filled.ArrowDropUp else Icons.Filled.ArrowDropDown, null, modifier.size(20.dp), tint = tint)
 }
 
 @Composable
@@ -236,7 +288,10 @@ fun CategoryTile(categoryId: String?, payee: String?, size: Dp = 40.dp) {
             .background(if (categoryId == null) C.surface2 else c.copy(alpha = if (LocalDark.current) 0.32f else 0.22f)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(payeeTitle(payee).take(1), style = MaterialTheme.typography.titleMedium, color = if (categoryId == null) C.ink2 else C.ink)
+        val ink = if (categoryId == null) C.ink2 else C.ink
+        val initial = payeeInitial(payee)
+        if (initial != null) Text(initial, style = MaterialTheme.typography.titleMedium, color = ink)
+        else Icon(Icons.Outlined.Person, null, Modifier.size(size * 0.5f), tint = ink)
     }
 }
 
@@ -496,18 +551,18 @@ fun PaymentSheet(
         // Scrolls on small screens. No text field here: see NoteDialog.
         Column(
             Modifier.verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+                .padding(horizontal = Dimens.Gutter).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     if (payment.isRefund) "+" + money(-payment.amount) else money(payment.amount),
-                    style = MaterialTheme.typography.displaySmall, color = C.ink,
+                    style = MaterialTheme.typography.headlineLarge.merge(Tnum), color = C.ink,
                 )
                 Text("${payeeTitle(payment.payee)} · ${whenLabel(payment.timeMillis)}", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
             }
             if (!payment.isRefund) {
-                Label("Was it worth it?")
+                Question("Was it worth it?")
                 WorthToggle(payment.worth, onWorth)
             }
             Label("Category")
@@ -551,7 +606,7 @@ fun PaymentSheet(
 
 /** The big number. Shrinks to fit the width (narrow screens, large font settings) instead of wrapping. */
 @Composable
-fun HeroNumber(text: String, color: Color, modifier: Modifier = Modifier, maxSize: TextUnit = 64.sp) {
+fun HeroNumber(text: String, color: Color, modifier: Modifier = Modifier, maxSize: TextUnit = 56.sp) {
     val base = MaterialTheme.typography.displayLarge.merge(Tnum)
     BasicText(
         text,
@@ -640,16 +695,16 @@ fun NoteDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit)
 @Composable
 fun StatusChip(level: StatusLevel, label: String) {
     val (fill, ink, glyph) = when (level) {
-        StatusLevel.GOOD -> Triple(C.good, C.goodText, "✓")
-        StatusLevel.WARNING -> Triple(C.warning, C.ink, "!")
-        StatusLevel.CRITICAL -> Triple(C.critical, C.criticalText, "✕")
+        StatusLevel.GOOD -> Triple(C.good, C.goodText, Icons.Filled.Check)
+        StatusLevel.WARNING -> Triple(C.warning, C.ink, Icons.Filled.PriorityHigh)
+        StatusLevel.CRITICAL -> Triple(C.critical, C.criticalText, Icons.Filled.Close)
     }
     Row(
         Modifier.clip(CircleShape).background(fill.copy(alpha = if (LocalDark.current) 0.22f else 0.14f)).padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(18.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
-            Text(glyph, color = if (level == StatusLevel.WARNING) Color(0xFF1A1A1A) else Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Icon(glyph, null, Modifier.size(14.dp), tint = if (level == StatusLevel.WARNING) Color(0xFF1A1A1A) else Color.White)
         }
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, color = ink)
