@@ -66,16 +66,18 @@ class TodayActions(
     val setNote: (String, String?) -> Unit = { _, _ -> },
     val addCash: (Double, String?, String?) -> Unit = { _, _, _ -> },
     val deleteCash: (String) -> Unit = {},
+    /** Hero tapped: open Settings -> Budget. */
+    val editBudget: () -> Unit = {},
 )
 
 @Composable
-fun TodayScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -> Unit, perms: PermissionActions) {
+fun TodayScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -> Unit, perms: PermissionActions, onEditBudget: () -> Unit = {}) {
     TodayContent(
         s, pad,
         TodayActions(
             nav = nav, allowSms = perms.requestSms,
             categorize = vm::categorize, setWorth = vm::setWorth, setNote = vm::setNote,
-            addCash = { a, p, c -> vm.addCash(a, p, c) }, deleteCash = vm::deleteCash,
+            addCash = { a, p, c -> vm.addCash(a, p, c) }, deleteCash = vm::deleteCash, editBudget = onEditBudget,
         ),
     )
 }
@@ -117,7 +119,7 @@ fun TodayContent(
                     Spacer(Modifier.height(16.dp))
                     Text(today.format(dateFmt), style = MaterialTheme.typography.labelMedium, color = C.ink3)
                     Spacer(Modifier.height(12.dp))
-                    Hero(r)
+                    Hero(r, onClick = a.editBudget)
                     Spacer(Modifier.height(24.dp))
                     WeekStrip(r, selected) { d -> selectedEpoch = (if (d == selected) today else d).toEpochDay() }
                     Spacer(Modifier.height(24.dp))
@@ -175,7 +177,7 @@ private fun todayLevel(r: Report): StatusLevel? {
  * status chip, the number, a bar, and what today does to tomorrow.
  */
 @Composable
-private fun Hero(r: Report) {
+private fun Hero(r: Report, onClick: () -> Unit = {}) {
     val limit = r.dailyAllowance
     val left = r.leftToday
     val level = todayLevel(r)
@@ -183,6 +185,7 @@ private fun Hero(r: Report) {
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (level != null) statusSoft(level) else C.surface)
             .then(if (level == null) Modifier.border(1.dp, C.line, shape) else Modifier)
+            .clickable(onClickLabel = "Edit budget", onClick = onClick)
             .padding(20.dp),
     ) {
         if (limit == null || left == null || level == null) {

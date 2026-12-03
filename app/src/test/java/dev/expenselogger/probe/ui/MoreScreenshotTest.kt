@@ -12,14 +12,14 @@ import dev.expenselogger.probe.parser.Senders
 import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.ui.more.AboutPage
 import dev.expenselogger.probe.ui.more.AccountsPage
-import dev.expenselogger.probe.ui.more.AlertsPage
 import dev.expenselogger.probe.ui.more.BudgetPage
 import dev.expenselogger.probe.ui.more.CategoriesPage
 import dev.expenselogger.probe.ui.more.CategoryEditPage
-import dev.expenselogger.probe.ui.more.DataPage
 import dev.expenselogger.probe.ui.more.MoreHome
 import dev.expenselogger.probe.ui.more.PermissionsPage
-import dev.expenselogger.probe.ui.more.RemindersPage
+import dev.expenselogger.probe.ui.more.NotCountedPage
+import dev.expenselogger.probe.ui.more.NotificationsPage
+import dev.expenselogger.probe.ui.more.ScanPage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,6 +40,7 @@ class MoreScreenshotTest {
             selectedSims = setOf(1),
             myAccounts = "1234, 9012",
             selfPayees = "ASHA RAO, asha@okaxis",
+            senders = List(14) { SenderStat("VM-BANK$it-S", dev.expenselogger.probe.parser.HeaderCategory.TRANSACTIONAL, 10, 5, true) },
             scannedCount = 1240,
             totals = Totals(spent = 84_120.0, count = 312),
             hasPostNotifications = false,
@@ -55,9 +56,10 @@ class MoreScreenshotTest {
         captureRoboImage("build/screenshots/$name.png") { AppTheme(dark = dark) { content() } }
     }
 
-    private val home: @Composable () -> Unit = { MoreHome(state, PaddingValues(), {}, {}, {}) }
+    private val home: @Composable () -> Unit = { MoreHome(state.copy(hasPostNotifications = true), PaddingValues(), {}, {}, {}) }
     @Test fun homeLight() = shot("more-home-light", content = home)
     @Test fun homeDark() = shot("more-home-dark", dark = true, content = home)
+    @Test fun homeNotifOff() = shot("more-home-notif-light") { MoreHome(state, PaddingValues(), {}, {}, {}) }
     @Test fun homeNoSms() = shot("more-home-nosms-light") {
         MoreHome(state.copy(hasSms = false, budget = state.budget.copy(monthlyBudget = null)), PaddingValues(), {}, {}, {})
     }
@@ -75,29 +77,31 @@ class MoreScreenshotTest {
     @Test fun categoryEditDark() = shot("more-category-edit-dark", dark = true, content = categoryEdit)
     @Test fun categoryNew() = shot("more-category-new-light") { CategoryEditPage(null, PaddingValues(), {}, {}) }
 
-    @Test fun remindersLight() = shot("more-reminders-light") {
-        RemindersPage(state.reminders, hasPostNotifications = false, PaddingValues(), {}, {}, {})
+    @Test fun notificationsLight() = shot("more-notifications-light") {
+        NotificationsPage(state.copy(nudges = true), PaddingValues(), {}, {}, {}, {}, {})
     }
-    @Test fun remindersDark() = shot("more-reminders-dark", dark = true) {
-        RemindersPage(state.reminders, hasPostNotifications = true, PaddingValues(), {}, {}, {})
+    @Test fun notificationsDark() = shot("more-notifications-dark", dark = true) {
+        NotificationsPage(state.copy(nudges = true, hasPostNotifications = true, hasReceiveSms = true), PaddingValues(), {}, {}, {}, {}, {})
     }
 
-    @Test fun alertsLight() = shot("more-alerts-light") { AlertsPage(true, false, false, PaddingValues(), {}, {}, {}) }
-    @Test fun alertsDark() = shot("more-alerts-dark", dark = true) { AlertsPage(true, true, true, PaddingValues(), {}, {}, {}) }
-
-    private val accounts: @Composable () -> Unit = { AccountsPage(state, PaddingValues(), {}, {}, {}, {}, {}, {}, {}) }
+    private val accounts: @Composable () -> Unit = { AccountsPage(state, PaddingValues(), {}, {}, {}, {}) }
     @Test fun accountsLight() = shot("more-accounts-light", content = accounts)
     @Test fun accountsDark() = shot("more-accounts-dark", dark = true, content = accounts)
+
+    private val vm get() = ProbeViewModel(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+    private val notCounted: @Composable () -> Unit = { NotCountedPage(state, vm, PaddingValues(), {}, {}) }
+    @Test fun notCountedLight() = shot("more-notcounted-light", content = notCounted)
+    @Test fun notCountedDark() = shot("more-notcounted-dark", dark = true, content = notCounted)
+
+    private val scan: @Composable () -> Unit = { ScanPage(state, PaddingValues(), {}, {}, {}) }
+    @Test fun scanLight() = shot("more-scan-light", content = scan)
+    @Test fun scanDark() = shot("more-scan-dark", dark = true, content = scan)
 
     private val permissions: @Composable () -> Unit = { PermissionsPage(state, PaddingValues(), {}, perms) }
     @Test fun permissionsLight() = shot("more-permissions-light", content = permissions)
     @Test fun permissionsDark() = shot("more-permissions-dark", dark = true, content = permissions)
 
-    private val data: @Composable () -> Unit = { DataPage(state, PaddingValues(), {}, {}, {}, {}) }
-    @Test fun dataLight() = shot("more-data-light", content = data)
-    @Test fun dataDark() = shot("more-data-dark", dark = true, content = data)
-
-    private val about: @Composable () -> Unit = { AboutPage(PaddingValues(), {}) }
+    private val about: @Composable () -> Unit = { AboutPage(state, PaddingValues(), {}, {}) }
     @Test fun aboutLight() = shot("more-about-light", content = about)
     @Test fun aboutDark() = shot("more-about-dark", dark = true, content = about)
 

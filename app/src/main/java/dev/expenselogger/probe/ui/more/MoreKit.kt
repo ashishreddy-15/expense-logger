@@ -112,7 +112,7 @@ fun Chevron(color: Color = C.ink3) {
 fun GroupLabel(text: String) {
     Text(
         text, style = MaterialTheme.typography.labelMedium, color = C.ink2,
-        modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp),
     )
 }
 
@@ -145,7 +145,7 @@ fun SettingsRow(
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
