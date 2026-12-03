@@ -126,10 +126,10 @@ fun NotSpendingContent(
     var likeThis by rememberSaveable { mutableStateOf(true) }
     var alwaysPayee by rememberSaveable { mutableStateOf(payee != null) }
     Column(
-        Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+        Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Gutter).padding(bottom = 16.dp).navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Why isn't this spending?", style = MaterialTheme.typography.headlineSmall, color = C.ink)
+        SheetTitle("Why isn't this spending?")
         Text("It won't count toward today or the month.", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
         Spacer(Modifier.height(4.dp))
         Option(
@@ -148,7 +148,10 @@ fun NotSpendingContent(
         ) {
             if (payee != null) SwitchLine("Always for ${payeeTitle(payee)}", alwaysPayee) { alwaysPayee = it }
         }
-        if (message != null) MessagePreview(message)
+        if (message != null) {
+            SectionTitle("The SMS")
+            MessagePreview(message)
+        }
         Spacer(Modifier.height(4.dp))
         PrimaryButton("Don't count it", icon = Icons.Outlined.Block) {
             val always = when (reason) {
@@ -205,7 +208,7 @@ fun MessagePreview(body: String, maxLines: Int = 6) {
     Text(
         body.trim(),
         style = MaterialTheme.typography.bodySmall, color = C.ink2, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(C.surface2).padding(12.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, C.line, MaterialTheme.shapes.medium).padding(12.dp),
     )
 }
 

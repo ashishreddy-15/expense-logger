@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import dev.expenselogger.probe.ledger.Category
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -98,12 +103,23 @@ fun ReviewContent(
     val current = queue.firstOrNull()
 
     Column(Modifier.fillMaxSize().padding(pad)) {
-        PageHeader("Review today", onBack = { a.nav(Tab.TODAY) })
+        var asking by rememberSaveable(current?.id) { mutableStateOf(false) }
+        PageHeader(if (current == null) "Review today" else "", onBack = { a.nav(Tab.TODAY) }, trailing = {
+            if (current != null) {
+                if (current.source == PaymentSource.SMS) LinkButton("Not spending\u2026") { asking = true }
+                LinkButton("Skip") { handled = handled + current.id }
+            }
+        })
         if (current == null) {
             Done(s, today, a)
             return@Column
         }
-        Column(Modifier.padding(horizontal = 20.dp)) {
+        if (asking) NotSpendingSheet(current.payee, messageFor(s, current.id), onDismiss = { asking = false }) { reason, always ->
+            a.notSpending(current.id, reason, always)
+            asking = false
+            handled = handled + current.id
+        }
+        Column(Modifier.padding(horizontal = Dimens.Gutter)) {
             val done = (total - queue.size).coerceAtLeast(0)
             Text("${done + 1} of $total", style = MaterialTheme.typography.labelMedium, color = C.ink2)
             Spacer(Modifier.height(6.dp))
@@ -121,60 +137,50 @@ fun ReviewContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onDone: () -> Unit) {
     val payeeKnown = p.payee != null && Insights.normalizePayee(p.payee) != Insights.UNKNOWN_PAYEE
-    var asking by rememberSaveable(p.id) { mutableStateOf(false) }
-    if (asking) NotSpendingSheet(p.payee, messageFor(s, p.id), onDismiss = { asking = false }) { reason, always ->
-        a.notSpending(p.id, reason, always)
-        asking = false
-        onDone()
-    }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        // Content sits at the bottom of the free space (thumb zone); scrolls only on small screens.
+    var moreOpen by rememberSaveable(p.id) { mutableStateOf(false) }
+    val pick = { c: Category -> a.categorize(p.id, if (c.id == p.categoryId) null else c.id, payeeKnown) }
+    Column(Modifier.fillMaxSize().padding(horizontal = Dimens.Gutter)) {
+        // Read at the top (amount, payee, category); the answer sits at the bottom (thumb zone).
         BoxWithConstraints(Modifier.weight(1f)) {
           val minH = maxHeight
-          Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minH), verticalArrangement = Arrangement.Bottom) {
+          Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minH)) {
+            Spacer(Modifier.height(12.dp))
             HeroNumber(money(p.amount), C.ink)
-            Spacer(Modifier.height(4.dp))
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CategoryTile(p.categoryId, p.payee, size = 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(payeeTitle(p.payee), style = MaterialTheme.typography.titleLarge, color = C.ink)
                     Text(
-                        listOfNotNull(whenLabel(p.timeMillis, today), p.account?.let { "a/c ··$it" }).joinToString(" · "),
+                        listOfNotNull(whenLabel(p.timeMillis, today), p.account?.let { maskAcct(it) }).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = C.ink2,
                     )
                 }
             }
             Spacer(Modifier.height(32.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("Category · optional")
+                SectionTitle("Category · optional", Modifier.weight(1f, fill = false))
                 if (p.categorySource == CategorySource.PAYEE_RULE) {
-                    Text("  set from ${payeeTitle(p.payee)}", style = MaterialTheme.typography.labelMedium, color = C.ink3)
+                    Text("  set from ${payeeTitle(p.payee)}", style = MaterialTheme.typography.labelMedium, color = C.ink2)
                 }
             }
             Spacer(Modifier.height(10.dp))
-            CategoryGrid(s.categories, p.categoryId) { c ->
-                a.categorize(p.id, if (c.id == p.categoryId) null else c.id, payeeKnown)
+            val visible = s.categories.filterNot { it.hidden }
+            val shown = visible.take(4).let { top -> top + listOfNotNull(visible.firstOrNull { it.id == p.categoryId && it !in top }) }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                shown.forEach { c -> Chip(c.name, c.id == p.categoryId, dot = categoryColor(c.id)) { pick(c) } }
+                if (visible.size > shown.size) Chip("More\u2026", false) { moreOpen = true }
             }
             Spacer(Modifier.height(16.dp))
           }
         }
-        // Thumb zone: side actions, then the question and the two big answers.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // Both side actions are accent text buttons: clearly tappable, and never confused with
-            // the category chips above (a tonal pill looked like a selected chip).
-            if (p.source == PaymentSource.SMS) LinkButton("Not spending", icon = Icons.Outlined.Block) { asking = true }
-            Spacer(Modifier.weight(1f))
-            LinkButton("Skip", trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight, onClick = onDone)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text("Was it worth it?", style = MaterialTheme.typography.titleMedium, color = C.ink)
-        Spacer(Modifier.height(8.dp))
+        Question("Was it worth it?")
+        Spacer(Modifier.height(12.dp))
         // Expressive button group: the answer you press widens, then you move on.
         ButtonGroup(overflowIndicator = {}, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             customItem(
@@ -189,6 +195,13 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
                 },
                 menuContent = {},
             )
+        }
+    }
+    if (moreOpen) ModalBottomSheet(onDismissRequest = { moreOpen = false }) {
+        Column(Modifier.padding(horizontal = Dimens.Gutter).padding(bottom = 24.dp).navigationBarsPadding()) {
+            SheetTitle("Category")
+            Spacer(Modifier.height(12.dp))
+            CategoryGrid(s.categories, p.categoryId) { c -> pick(c); moreOpen = false }
         }
     }
 }
@@ -215,7 +228,7 @@ private fun Done(s: UiState, today: LocalDate, a: ReviewActions) {
     val regrets = todays.filter { it.worth == false && !it.isRefund }
     val reviewed = s.streaks?.reviewedToday == true
     val streak = s.streaks?.reviewDays ?: 0
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = Dimens.Gutter)) {
         Column(Modifier.weight(1f)) {
             Spacer(Modifier.height(36.dp))
             Label("Spent today")
