@@ -84,7 +84,7 @@ fun pagePadding(pad: PaddingValues, bottom: Dp = 32.dp): PaddingValues {
     return PaddingValues(
         start = pad.calculateStartPadding(dir) + Dimens.Gutter,
         end = pad.calculateEndPadding(dir) + Dimens.Gutter,
-        top = pad.calculateTopPadding() + 4.dp,
+        top = pad.calculateTopPadding() + 16.dp,
         bottom = pad.calculateBottomPadding() + bottom,
     )
 }
@@ -158,7 +158,7 @@ fun Chevron() {
 /** Group header: the shared [SectionTitle] (small uppercase label). */
 @Composable
 fun GroupLabel(text: String) {
-    SectionTitle(text, Modifier.padding(start = TextInset, top = Dimens.SectionGap, bottom = 6.dp))
+    SectionTitle(text, Modifier.padding(start = TextInset, top = 24.dp, bottom = 8.dp))
 }
 
 /** A rounded card of rows: no inner padding, rows bring their own, dividers between. */
@@ -172,7 +172,7 @@ fun RowDivider() = Hairline(Modifier.padding(horizontal = 16.dp))
 
 
 /**
- * Compact list row (56dp with two lines, so Settings home fits without scrolling): leading,
+ * List row (about 64dp with two lines; Settings home still fits without scrolling): leading,
  * headline (bodyLarge), optional supporting text (bodyMedium, ink2), trailing. A [ListItem] look-alike.
  */
 @Composable
@@ -183,7 +183,7 @@ fun RowItem(
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (leadingContent != null) {
             CompositionLocalProvider(LocalContentColor provides C.ink2) { leadingContent() }
             Spacer(Modifier.width(16.dp))

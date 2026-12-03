@@ -115,7 +115,7 @@ fun MoreHome(
         // Highlighted: where your money went by account, and a badge when SMS show an account to add.
         item {
             AccountsCard(rememberAccounts(s)) { onOpen(MorePage.ACCOUNTS) }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
         }
         item {
             RowsCard {
@@ -172,7 +172,7 @@ fun MoreHome(
                     onClick = { onOpen(MorePage.SCAN) }, icon = Icons.Outlined.History,
                 )
                 RowDivider()
-                SettingsRow("Message log", "Every SMS, and why some were skipped", onClick = { onOpen(MorePage.SMS_LOG) }, icon = Icons.Outlined.Sms)
+                SettingsRow("Message log", "Every SMS read, and why skipped", onClick = { onOpen(MorePage.SMS_LOG) }, icon = Icons.Outlined.Sms)
                 RowDivider()
                 SettingsRow(
                     "About & privacy", "Permissions, notification log",

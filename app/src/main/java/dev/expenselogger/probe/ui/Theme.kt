@@ -14,7 +14,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import dev.expenselogger.probe.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -100,8 +105,19 @@ val C: AppColors
 /** True inside a dark [AppTheme]. */
 val LocalDark = staticCompositionLocalOf { false }
 
-/** System font; numbers semibold with tight tracking, headings medium. Compact, Linear-like. */
-private val AppTypography = Typography().let { t ->
+/**
+ * Inter (bundled variable font, res/font/inter.ttf, SIL OFL: docs/licenses), the font Linear
+ * uses. One file serves every weight.
+ */
+@OptIn(ExperimentalTextApi::class)
+private val Inter = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { w ->
+        Font(R.font.inter, w, variationSettings = FontVariation.Settings(FontVariation.weight(w.weight)))
+    },
+)
+
+/** Inter everywhere; numbers semibold with tight tracking, headings semibold. Compact, Linear-like. */
+private val AppTypography = Typography().withFont(Inter).let { t ->
     val num = FontWeight.SemiBold
     t.copy(
         displayLarge = t.displayLarge.copy(fontWeight = num, letterSpacing = (-1.5).sp),
@@ -114,6 +130,14 @@ private val AppTypography = Typography().let { t ->
     )
 }
 
+private fun Typography.withFont(f: FontFamily) = Typography(
+    displayLarge = displayLarge.copy(fontFamily = f), displayMedium = displayMedium.copy(fontFamily = f), displaySmall = displaySmall.copy(fontFamily = f),
+    headlineLarge = headlineLarge.copy(fontFamily = f), headlineMedium = headlineMedium.copy(fontFamily = f), headlineSmall = headlineSmall.copy(fontFamily = f),
+    titleLarge = titleLarge.copy(fontFamily = f), titleMedium = titleMedium.copy(fontFamily = f), titleSmall = titleSmall.copy(fontFamily = f),
+    bodyLarge = bodyLarge.copy(fontFamily = f), bodyMedium = bodyMedium.copy(fontFamily = f), bodySmall = bodySmall.copy(fontFamily = f),
+    labelLarge = labelLarge.copy(fontFamily = f), labelMedium = labelMedium.copy(fontFamily = f), labelSmall = labelSmall.copy(fontFamily = f),
+)
+
 /** Small corners: cards 12dp, buttons and fields 10dp, chips 8dp, pills 6dp. */
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(10.dp),
@@ -123,16 +147,31 @@ private val AppShapes = Shapes(
 /** Tabular figures for amounts, so columns of numbers line up. */
 val Tnum = TextStyle(fontFeatureSettings = "tnum")
 
-// Category hues, assigned by category (never by rank) to the four most common spends. Red,
-// amber and green are left out because they mean status. Everything else is neutral grey.
+// Every category has its own hue, so lists and the "Where it went" bar read by colour. Fixed per
+// category (never by rank). Red, amber and green are left out: they mean status. Only "Other"
+// is grey; categories you add get a hue from the spare set, picked by their id.
 private val CategoryHues = mapOf(
-    "food" to Color(0xFFF47230), "shopping" to Color(0xFFEE7FAC),
-    "transport" to Color(0xFF257DE0), "groceries" to Color(0xFF00B894),
+    "food" to Color(0xFFF47230), // orange
+    "groceries" to Color(0xFF00B894), // teal
+    "transport" to Color(0xFF257DE0), // blue
+    "shopping" to Color(0xFFEE7FAC), // pink
+    "bills" to Color(0xFF8B5CF6), // violet
+    "home" to Color(0xFFA0704F), // brown
+    "health" to Color(0xFF06B6D4), // cyan
+    "fun" to Color(0xFFD946EF), // fuchsia
+    "travel" to Color(0xFF0EA5E9), // sky
+    "family" to Color(0xFFE05D8B), // raspberry
+    "education" to Color(0xFF6D7FD9), // periwinkle
 )
+private val SpareHues = listOf(Color(0xFF14B8A6), Color(0xFFC084FC), Color(0xFFFB923C), Color(0xFF60A5FA), Color(0xFFF472B6))
 
-/** Colour of a category; neutral for the rest and for uncategorised. */
+/** Colour of a category; grey for "Other", a soft fill for uncategorised. */
 @Composable
-fun categoryColor(id: String?): Color = CategoryHues[id] ?: if (id == null) C.surface2 else C.ink3
+fun categoryColor(id: String?): Color = when (id) {
+    null -> C.surface2
+    "other" -> C.ink3
+    else -> CategoryHues[id] ?: SpareHues[Math.floorMod(id.hashCode(), SpareHues.size)]
+}
 
 /** The app theme, light or dark (follows the phone). */
 @Composable
