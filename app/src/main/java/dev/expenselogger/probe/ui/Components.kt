@@ -38,6 +38,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,9 +53,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -308,41 +312,71 @@ fun Chip(label: String, selected: Boolean, dot: Color? = null, onClick: () -> Un
     )
 }
 
-/** Two-way segmented choice: Regret | Worth it. Tapping the active side clears it. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Two-way choice: Regret | Worth it, as an Expressive connected button group. Tapping the active side clears it. */
 @Composable
 fun WorthToggle(worth: Boolean?, onChange: (Boolean?) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        val items = listOf(Triple("Regret", false, Icons.Filled.Close), Triple("Worth it", true, Icons.Filled.Check))
-        items.forEachIndexed { i, (label, value, icon) ->
-            val good = value
-            SegmentedButton(
-                selected = worth == value,
-                onClick = { onChange(if (worth == value) null else value) },
-                shape = SegmentedButtonDefaults.itemShape(i, items.size),
-                icon = { SegmentedButtonDefaults.Icon(worth == value) { Icon(icon, null, Modifier.size(SegmentedButtonDefaults.IconSize)) } },
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = if (good) C.goodSoft else C.criticalSoft,
-                    activeContentColor = if (good) C.goodText else C.criticalText,
+    ConnectedChoice(
+        options = listOf(
+            Choice(false, "Regret", Icons.Filled.Close, C.criticalSoft, C.criticalText),
+            Choice(true, "Worth it", Icons.Filled.Check, C.goodSoft, C.goodText),
+        ),
+        selected = worth,
+        onSelect = { v -> onChange(if (worth == v) null else v) },
+    )
+}
+
+/** One option of a [ConnectedChoice]; [checkedFill]/[checkedInk] override the accent (e.g. status colours). */
+data class Choice<T>(val value: T, val label: String, val icon: ImageVector? = null, val checkedFill: Color? = null, val checkedInk: Color? = null)
+
+/**
+ * Single choice as an Expressive connected button group (replaces segmented buttons): the
+ * buttons sit side by side, the checked one turns into a pill, and shapes morph on press.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun <T> ConnectedChoice(options: List<Choice<T>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        options.forEachIndexed { i, o ->
+            val checked = o.value == selected
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { onSelect(o.value) },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(
+                    checkedContainerColor = o.checkedFill ?: MaterialTheme.colorScheme.primary,
+                    checkedContentColor = o.checkedInk ?: MaterialTheme.colorScheme.onPrimary,
                 ),
-            ) { Text(label) }
+            ) {
+                if (o.icon != null && checked) {
+                    Icon(o.icon, null, Modifier.size(ToggleButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                }
+                Text(o.label, maxLines = 1)
+            }
         }
     }
 }
 
-/** Main action: Material filled button, full width. */
+/** Main action: Material filled button, full width; its shape morphs when pressed (Expressive). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    Button(onClick = onClick, shapes = ButtonDefaults.shapes(), enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)) }
         Text(text)
     }
 }
 
 /** Secondary action: Material tonal button (a soft filled shape, so it reads as a button). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GhostButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp)) {
+    FilledTonalButton(onClick = onClick, shapes = ButtonDefaults.shapes(), modifier = modifier.heightIn(min = 48.dp)) {
         if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)) }
         Text(text)
     }

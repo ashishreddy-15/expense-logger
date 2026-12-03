@@ -38,6 +38,9 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -148,13 +151,14 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
     }
 }
 
-/** Today · Month · Settings: Material navigation bar, in the thumb zone. */
+/** Today · Month · Settings: the Expressive short navigation bar, in the thumb zone. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BottomBar(tab: Tab, onTab: (Tab) -> Unit) {
-    NavigationBar {
+    ShortNavigationBar {
         listOf(Tab.TODAY, Tab.INSIGHTS, Tab.MORE).forEach { t ->
             val selected = t == tab
-            NavigationBarItem(
+            ShortNavigationBarItem(
                 selected = selected,
                 onClick = { onTab(t) },
                 icon = {

@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupScope
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Button
@@ -39,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -116,6 +121,7 @@ fun ReviewContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onDone: () -> Unit) {
     val payeeKnown = p.payee != null && Insights.normalizePayee(p.payee) != Insights.UNKNOWN_PAYEE
@@ -171,24 +177,38 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
         Spacer(Modifier.height(6.dp))
         Text("Was it worth it?", style = MaterialTheme.typography.titleMedium, color = C.ink)
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigChoice("Regret", Icons.Filled.Close, C.criticalSoft, C.criticalText) { a.setWorth(p.id, false); onDone() }
-            BigChoice("Worth it", Icons.Filled.Check, C.goodSoft, C.goodText) { a.setWorth(p.id, true); onDone() }
+        // Expressive button group: the answer you press widens, then you move on.
+        ButtonGroup(overflowIndicator = {}, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            customItem(
+                buttonGroupContent = {
+                    BigChoice("Regret", Icons.Filled.Close, C.criticalSoft, C.criticalText) { a.setWorth(p.id, false); onDone() }
+                },
+                menuContent = {},
+            )
+            customItem(
+                buttonGroupContent = {
+                    BigChoice("Worth it", Icons.Filled.Check, C.goodSoft, C.goodText) { a.setWorth(p.id, true); onDone() }
+                },
+                menuContent = {},
+            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RowScope.BigChoice(label: String, icon: ImageVector, fill: Color, ink: Color, onClick: () -> Unit) {
+private fun ButtonGroupScope.BigChoice(label: String, icon: ImageVector, fill: Color, ink: Color, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
-        modifier = Modifier.weight(1f).height(64.dp),
-        shape = MaterialTheme.shapes.large,
+        shapes = ButtonDefaults.shapes(),
+        interactionSource = interaction,
+        modifier = Modifier.weight(1f).animateWidth(interaction).height(64.dp),
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
     ) {
         Icon(icon, null, Modifier.size(24.dp))
         Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium)
+        Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
     }
 }
 

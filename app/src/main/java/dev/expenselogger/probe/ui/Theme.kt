@@ -3,6 +3,9 @@ package dev.expenselogger.probe.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import android.os.Build
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -150,9 +153,10 @@ fun categoryColor(id: String?): Color =
     (if (LocalDark.current) CategoryDark else CategoryLight)[id] ?: if (id == null) C.surface2 else C.ink3
 
 /**
- * Material You: wallpaper-based colours on Android 12+ ([dynamic]); the indigo fallback
+ * Material You, Expressive variant: wallpaper-based colours on Android 12+ ([dynamic]); the indigo fallback
  * scheme otherwise (and in screenshot tests, which pass dynamic = false).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppTheme(dark: Boolean = isSystemInDarkTheme(), dynamic: Boolean = true, content: @Composable () -> Unit) {
     val ctx = LocalContext.current
@@ -163,6 +167,9 @@ fun AppTheme(dark: Boolean = isSystemInDarkTheme(), dynamic: Boolean = true, con
     }
     val c = appColors(scheme, if (dark) DarkStatus else LightStatus)
     androidx.compose.runtime.CompositionLocalProvider(LocalAppColors provides c, LocalDark provides dark) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content)
+        // Material 3 Expressive (as in Android 16+): springy motion, shape-morphing buttons.
+        MaterialExpressiveTheme(
+            colorScheme = scheme, motionScheme = MotionScheme.expressive(), typography = AppTypography, content = content,
+        )
     }
 }

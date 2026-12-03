@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.ui.AppCard
 import dev.expenselogger.probe.ui.C
+import dev.expenselogger.probe.ui.Choice
+import dev.expenselogger.probe.ui.ConnectedChoice
 import dev.expenselogger.probe.ui.Hairline
 import dev.expenselogger.probe.ui.PageHeader
 import dev.expenselogger.probe.ui.StatusLevel
@@ -300,19 +302,10 @@ fun Field(
     )
 }
 
-/** Single-choice segmented button row (M3). */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Single choice: an Expressive connected button group. */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { i, (value, label) ->
-            SegmentedButton(
-                selected = value == selected,
-                onClick = { onSelect(value) },
-                shape = SegmentedButtonDefaults.itemShape(i, options.size),
-            ) { Text(label, maxLines = 1) }
-        }
-    }
+    ConnectedChoice(options.map { (v, l) -> Choice(v, l) }, selected, onSelect)
 }
 
 /** 1 -> "1st", 22 -> "22nd". */
