@@ -13,6 +13,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +41,7 @@ import dev.expenselogger.probe.parser.TxnKind
 import dev.expenselogger.probe.ui.more.Callout
 import dev.expenselogger.probe.ui.more.CheckRow
 import dev.expenselogger.probe.ui.more.GroupLabel
-import dev.expenselogger.probe.ui.more.OutlineButton
+import dev.expenselogger.probe.ui.more.TonalAction
 import dev.expenselogger.probe.ui.more.RowDivider
 import dev.expenselogger.probe.ui.more.RowsCard
 import dev.expenselogger.probe.ui.more.SettingsPage
@@ -111,8 +118,8 @@ fun SmsLogPage(
                     s.reasons.entries.sortedByDescending { it.value }.forEach { (r, n) -> KeyValue(r.label, n.toString()) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    OutlineButton(if (showReasons) "Hide skip reasons" else "Skip reasons", { showReasons = !showReasons }, Modifier.weight(1f))
-                    OutlineButton("Export CSV", onExport, Modifier.weight(1f), enabled = s.rows.isNotEmpty())
+                    TonalAction(if (showReasons) "Hide reasons" else "Skip reasons", { showReasons = !showReasons }, Modifier.weight(1f), icon = if (showReasons) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore)
+                    TonalAction("Export CSV", onExport, Modifier.weight(1f), icon = Icons.Outlined.FileDownload, enabled = s.rows.isNotEmpty())
                 }
                 s.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = C.ink2) }
             }
@@ -185,7 +192,8 @@ private fun MessageRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(time(time), style = MaterialTheme.typography.bodySmall, color = C.ink2)
             Spacer(Modifier.width(8.dp))
-            Text(source, style = MaterialTheme.typography.bodySmall, color = C.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(source, style = MaterialTheme.typography.bodySmall, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Hide message" else "Show message", tint = C.ink2)
         }
         when (result) {
             is ParseResult.Transaction -> {
@@ -226,7 +234,7 @@ private fun MessageRow(
                 text, style = MaterialTheme.typography.bodySmall, color = C.ink,
                 modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(C.surface2).padding(12.dp),
             )
-            action?.let { (label, onClick) -> OutlineButton(label, onClick) }
+            action?.let { (label, onClick) -> TonalAction(label, onClick) }
         }
     }
 }
@@ -281,8 +289,8 @@ fun NotificationLogPage(
                 KeyValue("Also seen as SMS", (txns.size - only.size).toString())
                 KeyValue("Only in notifications", "${only.size} · ${money(onlySpent)}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    OutlineButton("Refresh", onRefresh, Modifier.weight(1f))
-                    OutlineButton("Clear log", onClear, Modifier.weight(1f), ink = C.criticalText)
+                    TonalAction("Refresh", onRefresh, Modifier.weight(1f), icon = Icons.Outlined.Refresh)
+                    TonalAction("Clear log", onClear, Modifier.weight(1f), icon = Icons.Outlined.Delete, destructive = true)
                 }
             }
         }
