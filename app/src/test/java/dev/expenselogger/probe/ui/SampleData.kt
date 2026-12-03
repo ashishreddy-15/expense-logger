@@ -26,7 +26,11 @@ object SampleData {
         val rnd = Random(7)
         val sms = mutableListOf<SmsSpend>()
         var id = 1L
-        fun add(t: LocalDateTime, amount: Double, payee: String?) { sms += SmsSpend(id++, at(t), amount, payee, "1234") }
+        // Shopping goes on the card (9012), payments with no payee name no account (UPI), the rest on 1234.
+        fun add(t: LocalDateTime, amount: Double, payee: String?) {
+            val acct = when (payee) { "AMAZON PAY INDIA", "MYNTRA" -> "9012"; null -> null; else -> "1234" }
+            sms += SmsSpend(id++, at(t), amount, payee, acct)
+        }
         var day = now.toLocalDate().minusDays(75)
         while (!day.isAfter(now.toLocalDate())) {
             val weekend = day.dayOfWeek.value >= 6

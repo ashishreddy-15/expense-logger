@@ -170,7 +170,7 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
                 Column {
                     Text(payeeTitle(p.payee), style = MaterialTheme.typography.titleLarge, color = C.ink)
                     Text(
-                        listOfNotNull(whenLabel(p.timeMillis, today), p.account?.let { maskAcct(it) }).joinToString(" · "),
+                        listOfNotNull(whenLabel(p.timeMillis, today), p.account?.let { dev.expenselogger.probe.ui.more.accountLabel(s, it) }).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = C.ink2,
                     )
                 }

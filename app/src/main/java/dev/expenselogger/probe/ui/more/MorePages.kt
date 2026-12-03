@@ -127,6 +127,11 @@ fun MoreHome(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         }
+        // Highlighted: where your money went by account, and a badge when SMS show an account to add.
+        item {
+            AccountsCard(rememberAccounts(s)) { onOpen(MorePage.ACCOUNTS) }
+            Spacer(Modifier.height(12.dp))
+        }
         item {
             RowsCard {
                 val b = s.budget
@@ -159,14 +164,6 @@ fun MoreHome(
         item { GroupLabel("What counts as spending") }
         item {
             RowsCard {
-                val accounts = s.myAccounts.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                val sims = if (s.selectedSims.isEmpty()) "all SIMs" else "${s.selectedSims.size} SIM" + if (s.selectedSims.size > 1) "s" else ""
-                SettingsRow(
-                    "Accounts & SIMs",
-                    (if (accounts.isEmpty()) "No accounts" else accounts.joinToString(", ") { maskAcct(it) }) + " · $sims",
-                    onClick = { onOpen(MorePage.ACCOUNTS) }, icon = Icons.Outlined.CreditCard,
-                )
-                RowDivider()
                 SettingsRow(
                     "Own transfers & ignored",
                     notCountedSummary(s),
@@ -455,45 +452,6 @@ fun TimeDialog(title: String, initialMinutes: Int, onDismiss: () -> Unit, onPick
 }
 
 // ---------------------------------------------------------------- accounts & SIMs
-
-@Composable
-fun AccountsPage(
-    s: UiState,
-    pad: PaddingValues,
-    onBack: () -> Unit,
-    onSaveAccounts: (String) -> Unit,
-    onToggleSim: (Int) -> Unit,
-    onAllowPhone: () -> Unit,
-) {
-    var accounts by rememberSaveable(s.myAccounts) { mutableStateOf(s.myAccounts) }
-    SettingsPage("Accounts & SIMs", pad, onBack, intro = "Only these accounts and SIMs are read.",
-        bottomBar = { SaveBar(accounts.trim() != s.myAccounts) { onSaveAccounts(accounts) } },
-    ) {
-        item {
-            AppCard(padding = 16.dp) {
-                Field(
-                    "Your account and card digits", accounts, { accounts = it }, placeholder = "1234, 5678",
-                    hint = "Alerts for other accounts are ignored",
-                )
-            }
-        }
-        item { GroupLabel("SIMs to read") }
-        item {
-            RowsCard {
-                if (!s.hasPhone) {
-                    SettingsRow("SIM list not allowed", null, onClick = null, trailing = { AccentButton("Allow", onAllowPhone) })
-                    RowDivider()
-                }
-                val buckets = s.sims.map { it.subId to it.label } + (SimRepo.UNKNOWN_SIM to "Old or unknown SIM")
-                buckets.forEachIndexed { i, (id, label) ->
-                    if (i > 0) RowDivider()
-                    CheckRow(label, null, id in s.selectedSims) { onToggleSim(id) }
-                }
-            }
-            Hint(if (s.selectedSims.isEmpty()) "None ticked: every SIM is read." else "Only ticked SIMs are read.")
-        }
-    }
-}
 
 // ---------------------------------------------------------------- permissions
 

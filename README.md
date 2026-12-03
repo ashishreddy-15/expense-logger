@@ -38,7 +38,8 @@ Kept small on purpose: each screen answers one question without scrolling. Built
 - **Month**: where you'll land at this pace, what you regretted, and where the money went (top categories, optional limits).
 - **Review** (from Today or the evening notification): one payment per screen: tap **Regret**, or **Next** if it was fine (no question to answer). In the payment sheet, regret is a single on/off button. Necessities (payments in a Need category: rent, bills, groceries, health, transport, education) are never asked about. Category is optional and filled in automatically for payees you've sorted before.
 - **Not spending**: tap any SMS payment (or use the option in Review) → **Not spending…**, then pick *Not a real payment* (spam, reminder, autopay alert; optionally ignore messages like this from now on), *Duplicate*, or *Moving my own money* (own transfer or card bill; optionally always for that payee). An **Undo** bar appears for a few seconds. Everything not counted, and the way back ("Count it", "Stop"), is in **Settings → Own transfers & ignored**. The payment sheet can also show the original SMS.
-- **Settings** (bottom bar), grouped by what you want to do: **Budget** (budget, categories, notifications); **What counts as spending** (accounts & SIMs, own transfers & ignored, bank senders); **Messages** (scan period, message log with CSV export, and About & privacy with permissions and the notification log under Diagnostics). **Edit** on the Today card jumps straight to your budget and back.
+- **Accounts & cards** (highlighted at the top of Settings): this month's spending per account and card, with names you choose ("HDFC Salary"; a name like "ICICI card" is suggested from the SMS). Names replace "··1234" in Review. Accounts that SMS mention but you haven't listed show up as **Found in your SMS** (their payments are skipped until you **Add** them, or say **Not mine**); a badge on the Settings card tells you when there is one. Tap an account to rename it, see its payments, or stop counting it.
+- **Settings** (bottom bar), grouped by what you want to do: **Budget** (budget, categories, notifications); **What counts as spending** (own transfers & ignored, bank senders); **Messages** (scan period, message log with CSV export, and About & privacy with permissions and the notification log under Diagnostics). **Edit** on the Today card jumps straight to your budget and back.
 
 Notifications (optional, in Settings):
 
@@ -51,7 +52,7 @@ Screenshot tests (`*ScreenshotTest`) render every screen with synthetic data to 
 ## Using it
 
 1. **Settings → Budget**: set a monthly budget (and the day your budget month starts, e.g. salary day). Allow SMS access when asked.
-   **Accounts & SIMs**: tick SIMs (none ticked = all) and enter the last 4 digits of your accounts and cards.
+   **Accounts & cards**: add your accounts and cards (or let the app find them in your SMS) and tick SIMs (none ticked = all).
    **Scan period**: pick how far back to read (days of messages), then press **Scan now**.
 2. **Settings → Bank senders**: tick any of your bank or card senders that are missing (the most transaction-like
    senders are listed first). Anything ending in `-P` is promotional and always ignored.

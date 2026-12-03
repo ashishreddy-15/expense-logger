@@ -63,6 +63,9 @@ class MoreScreenshotTest {
     private val home: @Composable () -> Unit = { MoreHome(state.copy(hasPostNotifications = true), PaddingValues(), {}, {}, {}) }
     @Test fun homeLight() = shot("more-home-light", content = home)
     @Test fun homeDark() = shot("more-home-dark", dark = true, content = home)
+    @Test fun homeAccounts() = shot("more-home-accounts-dark", dark = true) {
+        MoreHome(accountsState.copy(hasPostNotifications = true), PaddingValues(), {}, {}, {})
+    }
     @Test fun homeNotifOff() = shot("more-home-notif-light") { MoreHome(state, PaddingValues(), {}, {}, {}) }
     @Test fun homeNoSms() = shot("more-home-nosms-light") {
         MoreHome(state.copy(hasSms = false, budget = state.budget.copy(monthlyBudget = null)), PaddingValues(), {}, {}, {})
@@ -88,7 +91,21 @@ class MoreScreenshotTest {
         NotificationsPage(state.copy(nudges = true, hasPostNotifications = true, hasReceiveSms = true), PaddingValues(), {}, {}, {}, {}, {})
     }
 
-    private val accounts: @Composable () -> Unit = { AccountsPage(state, PaddingValues(), {}, {}, {}, {}) }
+    /** Synthetic SMS: an HDFC account, an ICICI card, and an SBI account that isn't listed yet. */
+    private fun accountRows(): List<SmsRow> {
+        val cfg = ParserConfig(myAccounts = setOf("1234", "9012"))
+        val t = SampleData.nowMillis
+        return listOf(
+            "VM-HDFCBK-S" to "Rs.349.00 debited from A/c XX1234 on 14-12-26 to VPA swiggy@icici (UPI Ref No 434512345678). -HDFC Bank",
+            "JD-ICICIT-S" to "INR 1,299.00 spent using ICICI Bank Card XX9012 on 14-Dec-26 on MYNTRA. Avl Limit: INR 88,701.00.",
+            "AX-SBIINB-S" to "Your A/C XXXXX5678 Debited INR 640.00 on 13/12/26 -Transferred to MR RAVI KUMAR. Avl Balance INR 12,340.00-SBI",
+            "AX-SBIINB-S" to "Your A/C XXXXX5678 Debited INR 120.00 on 12/12/26 -Transferred to CHAI POINT. Avl Balance INR 12,980.00-SBI",
+        ).mapIndexed { i, (addr, body) ->
+            SmsRow(RawSms(100L + i, addr, body, t - i * 3_600_000L, 1), 1, Senders.classify(addr), TransactionParser.parseSms(addr, body, cfg))
+        }
+    }
+    private val accountsState get() = state.copy(rows = accountRows(), accountNames = mapOf("1234" to "HDFC Salary"))
+    private val accounts: @Composable () -> Unit = { AccountsPage(accountsState, vm, PaddingValues(), {}, {}) }
     @Test fun accountsLight() = shot("more-accounts-light", content = accounts)
     @Test fun accountsDark() = shot("more-accounts-dark", dark = true, content = accounts)
 

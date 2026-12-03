@@ -68,10 +68,7 @@ fun MoreScreen(
             onChangeReminders = vm::setReminders, onToggleAlerts = vm::setNudges,
             onAllowNotifications = perms.requestPostNotifications, onAllowAlerts = perms.requestNudgePermissions,
         )
-        MorePage.ACCOUNTS -> AccountsPage(
-            s, pad, back,
-            onSaveAccounts = vm::setAccounts, onToggleSim = vm::toggleSim, onAllowPhone = perms.requestPhone,
-        )
+        MorePage.ACCOUNTS -> AccountsPage(s, vm, pad, back, onAllowPhone = perms.requestPhone)
         MorePage.NOT_COUNTED -> NotCountedPage(s, vm, pad, back, onOpenLog = { page = MorePage.SMS_LOG })
         MorePage.SCAN -> ScanPage(s, pad, back, onSetDays = vm::setDays, onScan = vm::scan)
         MorePage.PERMISSIONS -> PermissionsPage(s, pad, back, perms)

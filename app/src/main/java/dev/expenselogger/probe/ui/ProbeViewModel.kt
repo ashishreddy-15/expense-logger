@@ -88,6 +88,10 @@ data class UiState(
     val sims: List<Sim> = emptyList(),
     val selectedSims: Set<Int> = emptySet(),
     val myAccounts: String = "",
+    /** Your names for accounts (last digits -> name). */
+    val accountNames: Map<String, String> = emptyMap(),
+    /** Accounts seen in SMS that you said aren't yours. */
+    val dismissedAccounts: Set<String> = emptySet(),
     val selfPayees: String = "",
     val scanDays: Int = 90,
     val scanning: Boolean = false,
@@ -130,6 +134,8 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         UiState(
             selectedSims = prefs.selectedSims,
             myAccounts = prefs.myAccounts.sorted().joinToString(", "),
+            accountNames = prefs.accountNames,
+            dismissedAccounts = prefs.dismissedAccounts,
             selfPayees = prefs.selfPayees.sorted().joinToString(", "),
             scanDays = prefs.scanDays,
             budget = prefs.budget,
@@ -310,6 +316,28 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(myAccounts = set.sorted().joinToString(", ")) }
         reparse()
         loadNotifications()
+    }
+
+    /** Name an account; a blank name clears it. */
+    fun setAccountName(digits: String, name: String) {
+        val now = prefs.accountNames.toMutableMap().apply {
+            if (name.isBlank()) remove(digits) else put(digits, name.trim())
+        }
+        prefs.accountNames = now
+        _state.update { it.copy(accountNames = now) }
+    }
+
+    /** An account found in SMS is yours: start counting its payments, optionally with a name. */
+    fun addAccount(digits: String, name: String?) {
+        if (!name.isNullOrBlank()) setAccountName(digits, name)
+        setAccounts((prefs.myAccounts + digits).joinToString(","))
+    }
+
+    /** An account found in SMS isn't yours: stop offering it. */
+    fun dismissAccount(digits: String) {
+        val now = prefs.dismissedAccounts + digits
+        prefs.dismissedAccounts = now
+        _state.update { it.copy(dismissedAccounts = now) }
     }
 
     fun setSelfPayees(text: String) {
