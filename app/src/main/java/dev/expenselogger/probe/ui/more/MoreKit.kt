@@ -3,6 +3,7 @@ package dev.expenselogger.probe.ui.more
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +25,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -34,9 +37,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -44,6 +47,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,7 +66,10 @@ import dev.expenselogger.probe.ui.btnShapes
 import dev.expenselogger.probe.ui.C
 import dev.expenselogger.probe.ui.Choice
 import dev.expenselogger.probe.ui.ConnectedChoice
+import dev.expenselogger.probe.ui.Dimens
 import dev.expenselogger.probe.ui.Hairline
+import dev.expenselogger.probe.ui.PrimaryButton
+import dev.expenselogger.probe.ui.SectionTitle
 import dev.expenselogger.probe.ui.PageHeader
 import dev.expenselogger.probe.ui.StatusLevel
 import dev.expenselogger.probe.ui.StatusMark
@@ -72,7 +79,7 @@ import dev.expenselogger.probe.ui.statusSoft
 // =====================================================================================
 // Settings building blocks, Material 3: grouped rounded cards of ListItem rows, leading
 // icons on top-level rows, chevrons on navigation rows, switches / checkboxes for
-// choices, real buttons for every action. Group headers in the primary colour.
+// choices, real buttons for every action. Group headers use SectionTitle.
 // =====================================================================================
 
 /** List padding: the caller's insets plus 16dp gutters. */
@@ -80,8 +87,8 @@ import dev.expenselogger.probe.ui.statusSoft
 fun pagePadding(pad: PaddingValues, bottom: Dp = 32.dp): PaddingValues {
     val dir = LocalLayoutDirection.current
     return PaddingValues(
-        start = pad.calculateStartPadding(dir) + 16.dp,
-        end = pad.calculateEndPadding(dir) + 16.dp,
+        start = pad.calculateStartPadding(dir) + Dimens.Gutter,
+        end = pad.calculateEndPadding(dir) + Dimens.Gutter,
         top = pad.calculateTopPadding() + 4.dp,
         bottom = pad.calculateBottomPadding() + bottom,
     )
@@ -99,20 +106,52 @@ fun SettingsPage(
     intro: String? = null,
     trailing: @Composable () -> Unit = {},
     bottomPadding: Dp = 32.dp,
+    bottomBar: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(C.background)) {
         PageHeader(title, onBack, trailing)
-        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = pagePadding(pad, bottomPadding)) {
+        val listPad = pagePadding(pad, if (bottomBar != null) 16.dp else bottomPadding)
+        val listPadding = if (bottomBar != null) PaddingValues(
+            start = listPad.calculateStartPadding(LocalLayoutDirection.current), end = listPad.calculateEndPadding(LocalLayoutDirection.current),
+            top = listPad.calculateTopPadding(), bottom = 16.dp,
+        ) else listPad
+        LazyColumn(
+            if (bottomBar != null) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxSize().imePadding(),
+            contentPadding = listPadding,
+        ) {
             if (intro != null) item {
                 Text(
                     intro, style = MaterialTheme.typography.bodyMedium, color = C.ink2,
-                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(start = TextInset, end = TextInset, top = 4.dp, bottom = 12.dp),
                 )
             }
             content()
         }
+        if (bottomBar != null) {
+            Box(
+                Modifier.fillMaxWidth().imePadding().padding(
+                    start = pad.calculateStartPadding(LocalLayoutDirection.current) + Dimens.Gutter,
+                    end = pad.calculateEndPadding(LocalLayoutDirection.current) + Dimens.Gutter,
+                    top = 8.dp, bottom = pad.calculateBottomPadding() + 8.dp,
+                ),
+            ) { bottomBar() }
+        }
     }
+}
+
+/** Text inside a card starts at gutter + 16dp card padding; intro, group labels and hints line up with it. */
+private val TextInset = 16.dp
+
+/**
+ * The one save pattern: a full-width Save button pinned at the bottom of the page (see
+ * [SettingsPage] `bottomBar`). Enabled only with unsaved changes; reads "Saved" when none.
+ */
+@Composable
+fun SaveBar(changed: Boolean, enabled: Boolean = true, label: String = "Save", onSave: () -> Unit) {
+    PrimaryButton(
+        if (changed) label else "Saved", Modifier.fillMaxWidth(), enabled = changed && enabled, icon = Icons.Filled.Check, onClick = onSave,
+    )
 }
 
 /** Navigation chevron (mirrors in right-to-left layouts). */
@@ -121,13 +160,10 @@ fun Chevron() {
     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.ink2)
 }
 
-/** Group header in the M3 style: small title in the primary colour. */
+/** Group header: the shared [SectionTitle] (accent colour is reserved for tappable things). */
 @Composable
 fun GroupLabel(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.titleSmall, color = C.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp),
-    )
+    SectionTitle(text, Modifier.padding(start = TextInset, top = Dimens.SectionGap, bottom = 6.dp))
 }
 
 /** Vertical gap between two groups that have no label. */
@@ -143,11 +179,41 @@ fun RowsCard(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun RowDivider() = Hairline(Modifier.padding(horizontal = 16.dp))
 
-@Composable
-private fun rowColors() = ListItemDefaults.colors(containerColor = Color.Transparent)
 
 /**
- * Navigation row (a [ListItem]): optional leading [icon], title, summary or a [status] mark,
+ * Compact list row (56dp with two lines, so Settings home fits without scrolling): leading,
+ * headline (bodyLarge), optional supporting text (bodyMedium, ink2), trailing. A [ListItem] look-alike.
+ */
+@Composable
+fun RowItem(
+    headlineContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    supportingContent: (@Composable () -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (leadingContent != null) {
+            CompositionLocalProvider(LocalContentColor provides C.ink2) { leadingContent() }
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            ProvideTextStyle(MaterialTheme.typography.bodyLarge) { headlineContent() }
+            if (supportingContent != null) {
+                CompositionLocalProvider(LocalContentColor provides C.ink2) {
+                    ProvideTextStyle(MaterialTheme.typography.bodyMedium) { supportingContent() }
+                }
+            }
+        }
+        if (trailingContent != null) {
+            Spacer(Modifier.width(12.dp))
+            CompositionLocalProvider(LocalContentColor provides C.ink2) { trailingContent() }
+        }
+    }
+}
+
+/**
+ * Navigation row (a [RowItem]): optional leading [icon], title, summary or a [status] mark,
  * chevron. The whole row is the touch target.
  */
 @Composable
@@ -160,9 +226,8 @@ fun SettingsRow(
     icon: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    ListItem(
+    RowItem(
         modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-        colors = rowColors(),
         leadingContent = icon?.let { { Icon(it, null) } },
         headlineContent = {
             Text(title, color = if (dimmed) C.ink2 else C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -179,9 +244,8 @@ fun SettingsRow(
 /** Title (+ optional one-line body) and a switch. The whole row toggles. */
 @Composable
 fun SwitchRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, icon: ImageVector? = null) {
-    ListItem(
+    RowItem(
         modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
-        colors = rowColors(),
         leadingContent = icon?.let { { Icon(it, null) } },
         headlineContent = { Text(title, color = C.ink) },
         supportingContent = body?.let { { Text(it) } },
@@ -192,9 +256,8 @@ fun SwitchRow(title: String, body: String?, checked: Boolean, onChange: (Boolean
 /** Row with a checkbox on the left; the whole row toggles. */
 @Composable
 fun CheckRow(title: String, body: String?, checked: Boolean, onToggle: () -> Unit) {
-    ListItem(
+    RowItem(
         modifier = Modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() }),
-        colors = rowColors(),
         leadingContent = { Checkbox(checked = checked, onCheckedChange = null) },
         headlineContent = { Text(title, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = body?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
@@ -269,7 +332,7 @@ fun TonalAction(
 /** One line of help under a card (not interactive). */
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = C.ink2, modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+    Text(text, style = MaterialTheme.typography.bodySmall, color = C.ink2, modifier = modifier.padding(start = TextInset, end = TextInset, top = 8.dp))
 }
 
 /**

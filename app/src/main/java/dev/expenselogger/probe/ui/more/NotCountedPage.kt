@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import dev.expenselogger.probe.parser.ParseResult
 import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.ui.AppCard
 import dev.expenselogger.probe.ui.C
+import dev.expenselogger.probe.ui.CategoryTile
 import dev.expenselogger.probe.ui.ProbeViewModel
 import dev.expenselogger.probe.ui.Tnum
 import dev.expenselogger.probe.ui.UiState
@@ -66,6 +68,7 @@ fun NotCountedPage(s: UiState, vm: ProbeViewModel, pad: PaddingValues, onBack: (
     SettingsPage(
         "Own transfers & ignored", pad, onBack,
         intro = "Money moving between your own accounts, and messages you said aren't spending, never count.",
+        bottomBar = { SaveBar(payees.trim() != s.selfPayees) { vm.setSelfPayees(payees) } },
     ) {
         item { GroupLabel("Own transfers") }
         item {
@@ -74,13 +77,12 @@ fun NotCountedPage(s: UiState, vm: ProbeViewModel, pad: PaddingValues, onBack: (
                     "Your names and UPI IDs", payees, { payees = it }, placeholder = "As banks print them, comma-separated",
                     hint = "Payments to these are own transfers", singleLine = false,
                 )
-                SaveRow(changed = payees.trim() != s.selfPayees) { vm.setSelfPayees(payees) }
             }
             Hint("Tip: tap a payment and choose Not spending → Moving my own money")
         }
         item { Spacer(Modifier.height(12.dp)) }
         item {
-            RowsCard { SettingsRow("Search the message log", null, onClick = onOpenLog, icon = Icons.Outlined.Search) }
+            RowsCard { SettingsRow("Open the message log", null, onClick = onOpenLog, icon = Icons.Outlined.Search) }
         }
 
         item { GroupLabel("Always ignored") }
@@ -116,20 +118,13 @@ fun NotCountedPage(s: UiState, vm: ProbeViewModel, pad: PaddingValues, onBack: (
 
 @Composable
 private fun PatternRow(p: IgnorePattern, onRemove: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                "Like this, from ${p.sender ?: "this sender"}", style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium, color = C.ink,
-            )
-            Text(
-                p.example.replace(Regex("""\s+"""), " ").trim(), style = MaterialTheme.typography.bodySmall, color = C.ink2,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        TonalAction("Stop", onRemove)
-    }
+    RowItem(
+        headlineContent = { Text("Like this, from ${p.sender ?: "this sender"}", color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            Text(p.example.replace(Regex("""\s+"""), " ").trim(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
+        trailingContent = { TonalAction("Stop", onRemove) },
+    )
 }
 
 @Composable
@@ -142,17 +137,17 @@ private fun MessageRow(r: SmsRow, onCount: () -> Unit) {
         IgnoreReason.LIKE_ONE_YOU_IGNORED -> "Like one you ignored"
         else -> "Duplicate"
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    RowItem(
+        leadingContent = t?.let { { CategoryTile(null, it.counterparty) } },
+        headlineContent = {
             Text(
                 if (t != null) listOfNotNull(money(t.amount), t.counterparty?.let(::payeeTitle)).joinToString(" · ")
                 else r.sms.body.replace(Regex("""\s+"""), " ").trim(),
-                style = MaterialTheme.typography.bodyLarge.merge(Tnum), fontWeight = FontWeight.Medium, color = C.ink,
+                style = MaterialTheme.typography.bodyLarge.merge(Tnum), color = C.ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text("$why · ${whenLabel(r.sms.timeMillis)}", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
-        }
-        Spacer(Modifier.width(12.dp))
-        TonalAction("Count it", onCount)
-    }
+        },
+        supportingContent = { Text("$why · ${whenLabel(r.sms.timeMillis)}") },
+        trailingContent = { TonalAction("Count it", onCount) },
+    )
 }

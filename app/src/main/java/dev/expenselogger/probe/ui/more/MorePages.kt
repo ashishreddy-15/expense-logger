@@ -43,8 +43,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
@@ -62,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.data.ReminderSettings
@@ -74,6 +73,8 @@ import dev.expenselogger.probe.ui.AppCard
 import dev.expenselogger.probe.ui.C
 import dev.expenselogger.probe.ui.PermissionActions
 import dev.expenselogger.probe.ui.PrimaryButton
+import dev.expenselogger.probe.ui.SectionTitle
+import dev.expenselogger.probe.ui.maskAcct
 import dev.expenselogger.probe.ui.StatusLevel
 import dev.expenselogger.probe.ui.StatusMark
 import dev.expenselogger.probe.ui.Tnum
@@ -162,7 +163,7 @@ fun MoreHome(
                 val sims = if (s.selectedSims.isEmpty()) "all SIMs" else "${s.selectedSims.size} SIM" + if (s.selectedSims.size > 1) "s" else ""
                 SettingsRow(
                     "Accounts & SIMs",
-                    (if (accounts.isEmpty()) "No accounts" else accounts.joinToString(", ") { "…$it" }) + " · $sims",
+                    (if (accounts.isEmpty()) "No accounts" else accounts.joinToString(", ") { maskAcct(it) }) + " · $sims",
                     onClick = { onOpen(MorePage.ACCOUNTS) }, icon = Icons.Outlined.CreditCard,
                 )
                 RowDivider()
@@ -190,13 +191,7 @@ fun MoreHome(
                 )
                 RowDivider()
                 SettingsRow("Message log", "Every SMS, and why some were skipped", onClick = { onOpen(MorePage.SMS_LOG) }, icon = Icons.Outlined.Sms)
-            }
-        }
-        // A labelled row, not a bare icon: it also holds Permissions and the notification log.
-        // On shorter phones this last row may need a small scroll.
-        item { GroupGap() }
-        item {
-            RowsCard {
+                RowDivider()
                 SettingsRow(
                     "About & privacy", "Permissions, notification log",
                     onClick = { onOpen(MorePage.ABOUT) }, icon = Icons.Outlined.PrivacyTip,
@@ -226,7 +221,9 @@ fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, o
         smallThreshold = budget.smallThreshold,
     )
     val changed = edited != budget
-    SettingsPage("Budget", pad, onBack, intro = "Spread over the month, so you know what's left today.") {
+    SettingsPage("Budget", pad, onBack, intro = "Spread over the month, so you know what's left today.",
+        bottomBar = { SaveBar(changed, dayOk) { onSave(edited) } },
+    ) {
         item {
             AppCard(padding = 16.dp) {
                 val days = Insights.periodContaining(today, edited.periodStartDay).days
@@ -252,10 +249,6 @@ fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, o
                 Spacer(Modifier.height(6.dp))
                 Field("Hours worked per month", hours, { hours = it }, numeric = true, hint = "Shows spending as hours of work")
             }
-        }
-        item {
-            Spacer(Modifier.height(24.dp))
-            PrimaryButton(if (changed) "Save" else "Saved", enabled = changed && dayOk, icon = Icons.Filled.Check) { onSave(edited) }
         }
     }
 }
@@ -322,13 +315,27 @@ fun CategoryEditPage(
     var kind by rememberSaveable { mutableStateOf(category?.kind ?: SpendKind.WANT) }
     var limit by rememberSaveable { mutableStateOf(num(category?.monthlyLimit)) }
     var shown by rememberSaveable { mutableStateOf(!(category?.hidden ?: false)) }
-    SettingsPage(if (category == null) "New category" else "Edit category", pad, onBack) {
+    val edited = Category(
+        id = category?.id ?: remember { newId() },
+        name = name.trim(),
+        emoji = category?.emoji ?: "📦",
+        kind = kind,
+        monthlyLimit = limit.toDoubleOrNull()?.takeIf { it > 0 },
+        hidden = !shown,
+        builtIn = category?.builtIn ?: false,
+    )
+    SettingsPage(
+        if (category == null) "New category" else "Edit category", pad, onBack,
+        bottomBar = {
+            SaveBar(changed = category == null || edited != category, enabled = name.isNotBlank(), label = if (category == null) "Add category" else "Save") { onSave(edited) }
+        },
+    ) {
         item {
             AppCard(padding = 16.dp) {
                 Field("Name", name, { name = it.take(28) })
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Type", style = MaterialTheme.typography.labelMedium, color = C.ink2)
+                    SectionTitle("Type")
                     Segmented(listOf(SpendKind.NEED to "Need", SpendKind.WANT to "Want"), kind) { kind = it }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -341,22 +348,6 @@ fun CategoryEditPage(
         item { Spacer(Modifier.height(12.dp)) }
         item {
             RowsCard { SwitchRow("Show in category picker", null, shown, { shown = it }) }
-        }
-        item {
-            Spacer(Modifier.height(24.dp))
-            PrimaryButton(if (category == null) "Add category" else "Save", enabled = name.isNotBlank(), icon = Icons.Filled.Check) {
-                onSave(
-                    Category(
-                        id = category?.id ?: newId(),
-                        name = name.trim(),
-                        emoji = category?.emoji ?: "📦",
-                        kind = kind,
-                        monthlyLimit = limit.toDoubleOrNull()?.takeIf { it > 0 },
-                        hidden = !shown,
-                        builtIn = category?.builtIn ?: false,
-                    ),
-                )
-            }
         }
     }
 }
@@ -395,7 +386,7 @@ fun NotificationsPage(
                 SwitchRow("Evening check-in", "Sort and rate today's payments", r.dailyReview, { onChangeReminders(r.copy(dailyReview = it)) })
                 if (r.dailyReview) {
                     RowDivider()
-                    SettingsRow("Time", clock(r.dailyReviewAt), onClick = { picking = true }, icon = Icons.Outlined.Schedule)
+                    SettingsRow("Time", clock(r.dailyReviewAt), onClick = { picking = true })
                 }
                 RowDivider()
                 SwitchRow("Weekly recap", "Sundays at ${clock(r.dailyReviewAt)}", r.weeklyRecap, { onChangeReminders(r.copy(weeklyRecap = it)) })
@@ -430,11 +421,11 @@ fun NotificationsPage(
 @Composable
 private fun NotificationPreview() {
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(28.dp)).padding(16.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.large).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("EXAMPLE OF AN ALERT", style = MaterialTheme.typography.labelMedium, color = C.ink2, letterSpacing = 1.sp)
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
+        SectionTitle("Example of an alert")
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).background(C.primary, CircleShape), contentAlignment = Alignment.Center) {
@@ -453,7 +444,7 @@ private fun NotificationPreview() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimeDialog(title: String, initialMinutes: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    val st = rememberTimePickerState(initialHour = initialMinutes / 60, initialMinute = initialMinutes % 60, is24Hour = false)
+    val st = rememberTimePickerState(initialHour = initialMinutes / 60, initialMinute = initialMinutes % 60, is24Hour = android.text.format.DateFormat.is24HourFormat(LocalContext.current))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -475,14 +466,15 @@ fun AccountsPage(
     onAllowPhone: () -> Unit,
 ) {
     var accounts by rememberSaveable(s.myAccounts) { mutableStateOf(s.myAccounts) }
-    SettingsPage("Accounts & SIMs", pad, onBack, intro = "Only these accounts and SIMs are read.") {
+    SettingsPage("Accounts & SIMs", pad, onBack, intro = "Only these accounts and SIMs are read.",
+        bottomBar = { SaveBar(accounts.trim() != s.myAccounts) { onSaveAccounts(accounts) } },
+    ) {
         item {
             AppCard(padding = 16.dp) {
                 Field(
                     "Your account and card digits", accounts, { accounts = it }, placeholder = "1234, 5678",
                     hint = "Alerts for other accounts are ignored",
                 )
-                SaveRow(changed = accounts.trim() != s.myAccounts) { onSaveAccounts(accounts) }
             }
         }
         item { GroupLabel("SIMs to read") }
@@ -501,12 +493,6 @@ fun AccountsPage(
             Hint(if (s.selectedSims.isEmpty()) "None ticked: every SIM is read." else "Only ticked SIMs are read.")
         }
     }
-}
-
-@Composable
-internal fun SaveRow(changed: Boolean, onSave: () -> Unit) {
-    if (!changed) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { AccentButton("Save", onSave, icon = Icons.Filled.Check) }
 }
 
 // ---------------------------------------------------------------- permissions
@@ -539,8 +525,7 @@ fun PermissionsPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, perms: P
 /** Title + reason; right side = "Allowed" mark or a button. [granted] null = unknown (opens a system page). */
 @Composable
 private fun PermRow(title: String, body: String, granted: Boolean?, action: String, onAction: () -> Unit, required: Boolean = false) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    RowItem(
         headlineContent = { Text(title, color = C.ink) },
         supportingContent = { Text(body) },
         trailingContent = {
@@ -637,8 +622,7 @@ fun AboutPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MoreP
 
 @Composable
 private fun AboutPoint(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    RowItem(
         leadingContent = { Icon(icon, null) },
         headlineContent = { Text(title, color = C.ink) },
         supportingContent = { Text(body) },
