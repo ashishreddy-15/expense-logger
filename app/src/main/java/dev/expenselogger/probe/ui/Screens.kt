@@ -103,10 +103,10 @@ fun SmsLogPage(
         SmsFilter.IGNORED_BANK -> s.rows.filter { it.result is ParseResult.Ignored && it.sender.header in bankHeaders }
         SmsFilter.ALL -> s.rows
     }
-    SettingsPage("SMS log", pad, onBack, intro = "Last ${s.scanDays} days. Tap a message to see its text.") {
+    SettingsPage("Message log", pad, onBack, intro = "Last ${s.scanDays} days. Tap a message to see its text.") {
         item {
             AppCard(padding = 16.dp) {
-                if (s.scanning) Text("Reading SMS…", style = MaterialTheme.typography.bodyMedium, color = C.primary)
+                if (s.scanning) Text("Reading SMS…", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
                 KeyValue("Messages read", "%,d".format(s.scannedCount))
                 KeyValue("Transactions found", "%,d".format(s.totals.count))
                 KeyValue("Spent", money(s.totals.spent))
@@ -137,7 +137,7 @@ fun SmsLogPage(
                 s.gaps.take(8).forEach { g ->
                     Row(Modifier.fillMaxWidth()) {
                         Text(
-                            "…${g.account} (${g.series}) ${time(g.fromTime)} → ${time(g.toTime)}",
+                            "${maskAcct(g.account)} (${g.series}) ${time(g.fromTime)} → ${time(g.toTime)}",
                             style = MaterialTheme.typography.bodySmall, color = C.ink2, modifier = Modifier.weight(1f),
                         )
                         Text(
@@ -205,9 +205,8 @@ private fun MessageRow(
                     TxnKind.SELF_TRANSFER -> "Own transfer · not counted" to false
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    Figure(
                         (if (result.kind == TxnKind.CREDIT || result.kind == TxnKind.REFUND) "+" else "") + money(result.amount),
-                        style = MaterialTheme.typography.titleLarge.merge(Tnum),
                         color = when {
                             !counted -> C.ink2
                             result.kind == TxnKind.DEBIT -> C.ink
@@ -220,7 +219,7 @@ private fun MessageRow(
                 Text(
                     listOfNotNull(
                         result.counterparty,
-                        result.account?.let { "a/c …$it" },
+                        result.account?.let { maskAcct(it) },
                         result.balance?.let { "bal ${money(it)}" },
                     ).joinToString(" · ").ifEmpty { "No payee or account in the message" },
                     style = MaterialTheme.typography.bodyMedium, color = C.ink2,
@@ -232,7 +231,7 @@ private fun MessageRow(
         if (open) {
             Text(
                 text, style = MaterialTheme.typography.bodySmall, color = C.ink,
-                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(C.surface2).padding(12.dp),
+                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(C.surface2).padding(12.dp),
             )
             action?.let { (label, onClick) -> TonalAction(label, onClick) }
         }
@@ -243,7 +242,7 @@ private fun MessageRow(
 
 @Composable
 fun SendersPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onToggle: (String) -> Unit) {
-    SettingsPage("Senders", pad, onBack, intro = "Tick your banks and cards. Senders ending in -P are ads and always skipped.") {
+    SettingsPage("Bank senders", pad, onBack, intro = "Tick your banks and cards. Senders ending in -P are ads and always skipped.") {
         if (s.senders.isEmpty()) item { AppCard { EmptyState("", "No senders yet", "Read your SMS first.") } }
         else item {
             RowsCard {
