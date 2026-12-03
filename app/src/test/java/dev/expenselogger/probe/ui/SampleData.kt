@@ -54,7 +54,10 @@ object SampleData {
             "sms:${s.smsId}" to Assignment("sms:${s.smsId}", "shopping", if (i % 3 == 0) false else null, null)
         }.toMap() + sms.filter { it.payee == "SWIGGY" }.takeLast(6).mapIndexed { i, s ->
             "sms:${s.smsId}" to Assignment("sms:${s.smsId}", null, i % 2 == 0, null)
-        }.toMap()
+        }.toMap() + sms.filter { it.payee == "UBER INDIA" }.takeLast(1).associate { s ->
+            // A third regretted payee, so Month's "See all" link shows.
+            "sms:${s.smsId}" to Assignment("sms:${s.smsId}", null, false, null)
+        }
         val cash = listOf(CashExpense(1, at(now.minusHours(7)), 60.0, "Auto rickshaw", null))
 
         val cats = Categories.DEFAULTS.map { if (it.id == "food") it.copy(monthlyLimit = 6_000.0) else it }

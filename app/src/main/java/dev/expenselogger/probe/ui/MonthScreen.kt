@@ -68,6 +68,9 @@ fun MonthScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -
     MonthContent(s, pad, MonthActions(nav, vm::categorize, vm::setWorth, vm::setNote, vm::deleteCash, vm::notSpending))
 }
 
+/** Sentinel for the full Regrets list in the category sheet. */
+private const val REGRETS = "__regrets__"
+
 /** Sentinel for the "Uncategorised" group in the category sheet. */
 private const val UNSORTED = "__unsorted__"
 
@@ -91,13 +94,22 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions) {
             WhereItWent(cr) { sheet = it }
             Spacer(Modifier.height(14.dp))
         }
-        Regrets(inPeriod, r) { open = it }
+        Regrets(inPeriod, r, onSeeAll = { sheet = REGRETS }) { open = it }
         Spacer(Modifier.height(8.dp))
 
         sheet?.let { id ->
-            val title = if (id == UNSORTED) "Uncategorised" else s.categories.firstOrNull { it.id == id }?.name ?: ""
-            val list = inPeriod.filter { if (id == UNSORTED) it.categoryId == null && !it.isRefund else it.categoryId == id }
-                .sortedByDescending { it.timeMillis }
+            val title = when (id) {
+                UNSORTED -> "Uncategorised"
+                REGRETS -> "Regrets"
+                else -> s.categories.firstOrNull { it.id == id }?.name ?: ""
+            }
+            val list = inPeriod.filter {
+                when (id) {
+                    UNSORTED -> it.categoryId == null && !it.isRefund
+                    REGRETS -> it.worth == false && !it.isRefund
+                    else -> it.categoryId == id
+                }
+            }.sortedByDescending { it.timeMillis }
             if (open == null) CategorySheet(title, list, s, r.today, onDismiss = { sheet = null }, onOpen = { open = it })
         }
     }
@@ -251,8 +263,9 @@ private fun WhereItWent(cr: CategoryReport, onOpen: (String) -> Unit) {
 
 /** What you marked "not worth it": the most direct list of things to cut. */
 @Composable
-private fun Regrets(inPeriod: List<Payment>, r: Report, onOpen: (String) -> Unit) {
+private fun Regrets(inPeriod: List<Payment>, r: Report, onSeeAll: () -> Unit, onOpen: (String) -> Unit) {
     val regrets = inPeriod.filter { it.worth == false && !it.isRefund }
+    val groups = regrets.groupBy { Insights.normalizePayee(it.payee) }
     val shape = MaterialTheme.shapes.extraLarge
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (regrets.isEmpty()) C.surface else C.criticalSoft)
@@ -269,14 +282,21 @@ private fun Regrets(inPeriod: List<Payment>, r: Report, onOpen: (String) -> Unit
         }
         val total = regrets.sumOf { it.amount }
         Spacer(Modifier.height(4.dp))
-        Figure(money(total), C.criticalText)
+        // Only the top 2 payees fit below; "See all" opens every regret, so none is hidden without a cue.
+        // It sits beside the total (same height as the 48dp link), so the card doesn't grow.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Figure(money(total), C.criticalText, Modifier.weight(1f))
+            if (groups.size > 2) {
+                LinkButton("See all ${regrets.size}", trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight, onClick = onSeeAll)
+            }
+        }
         Text(
             "on ${regrets.size} payment${if (regrets.size == 1) "" else "s"}" +
                 (r.hourlyRate?.let { " · ${(total / it).roundToInt()} h of work" } ?: ""),
             style = MaterialTheme.typography.bodyMedium, color = C.ink2,
         )
         Spacer(Modifier.height(8.dp))
-        regrets.groupBy { Insights.normalizePayee(it.payee) }
+        groups
             .map { (_, ps) -> ps.first() to ps }
             .sortedByDescending { (_, ps) -> ps.sumOf { it.amount } }
             .take(2)
