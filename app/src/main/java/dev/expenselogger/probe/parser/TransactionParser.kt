@@ -25,6 +25,9 @@ enum class IgnoreReason(val label: String) {
     NO_AMOUNT("No amount found"),
     NO_DIRECTION("Amount but no debit/credit verb"),
     NOT_MY_ACCOUNT("Account not in your list"),
+    YOU_MARKED_NOT_PAYMENT("You marked: not a payment"),
+    LIKE_ONE_YOU_IGNORED("Like a message you ignored"),
+    DUPLICATE("Duplicate of another message"),
 }
 
 sealed interface ParseResult {

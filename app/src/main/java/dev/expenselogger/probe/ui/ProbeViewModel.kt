@@ -25,6 +25,7 @@ import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.insights.CategoryReport
 import dev.expenselogger.probe.insights.Streaks
 import dev.expenselogger.probe.data.LedgerRepository
+import dev.expenselogger.probe.data.IgnorePattern
 import dev.expenselogger.probe.data.LedgerStore
 import dev.expenselogger.probe.data.ReminderSettings
 import dev.expenselogger.probe.data.reminders.Reminders
@@ -35,7 +36,10 @@ import java.time.LocalDate
 import dev.expenselogger.probe.parser.Analysis
 import dev.expenselogger.probe.parser.BalanceGap
 import dev.expenselogger.probe.parser.HeaderCategory
+import dev.expenselogger.probe.parser.Fingerprint
 import dev.expenselogger.probe.parser.IgnoreReason
+import dev.expenselogger.probe.parser.MarkReason
+import dev.expenselogger.probe.parser.NotSpendingReason
 import dev.expenselogger.probe.parser.ParseResult
 import dev.expenselogger.probe.parser.ParserConfig
 import dev.expenselogger.probe.parser.SeenTxn
@@ -109,6 +113,12 @@ data class UiState(
     val categoryReport: CategoryReport? = null,
     val streaks: Streaks? = null,
     val reminders: ReminderSettings = ReminderSettings(),
+    /** Message shapes you said to always ignore, newest first. */
+    val ignorePatterns: List<IgnorePattern> = emptyList(),
+    /** What you said about single messages (sms id -> mark). */
+    val marks: Map<Long, MarkReason> = emptyMap(),
+    /** Last "Not spending" action, while it can still be undone: what to say in the Undo bar. */
+    val undoLabel: String? = null,
 )
 
 class ProbeViewModel(app: Application) : AndroidViewModel(app) {
@@ -178,6 +188,75 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun upsertCategory(c: Category) = mutate { ledger.upsertCategory(c) }
 
+    // ---------------------------------------------------------------- "Not spending"
+
+    private var undoAction: (() -> Unit)? = null
+
+    private fun rowOf(paymentId: String): SmsRow? =
+        paymentId.removePrefix("sms:").takeIf { paymentId.startsWith("sms:") }?.toLongOrNull()
+            ?.let { rowCache[it] }
+
+    /** Rows from the last full pipeline run (all dates), so older payments can be marked too. */
+    private var rowCache: Map<Long, SmsRow> = emptyMap()
+
+    /**
+     * Take an SMS payment out of spending. [always]: for NOT_PAYMENT, also ignore messages
+     * shaped like this one; for OWN_MONEY, treat every payment to this payee as an own transfer.
+     */
+    fun notSpending(paymentId: String, reason: NotSpendingReason, always: Boolean) {
+        val row = rowOf(paymentId) ?: return
+        val id = row.sms.id
+        when (reason) {
+            NotSpendingReason.NOT_PAYMENT, NotSpendingReason.DUPLICATE -> {
+                val before = _state.value.marks[id]
+                val fp = Fingerprint.of(row.sender.header, row.sms.body)
+                val addPattern = reason == NotSpendingReason.NOT_PAYMENT && always
+                var added = false
+                mutate {
+                    ledger.setMark(id, if (reason == NotSpendingReason.DUPLICATE) MarkReason.DUPLICATE else MarkReason.NOT_PAYMENT)
+                    if (addPattern) added = ledger.addIgnorePattern(
+                        IgnorePattern(fp, row.sender.header.ifEmpty { null }, row.sms.body, System.currentTimeMillis()),
+                    )
+                }
+                offerUndo(if (reason == NotSpendingReason.DUPLICATE) "Marked as duplicate" else "Marked not a payment") {
+                    mutate {
+                        ledger.setMark(id, before)
+                        if (added) ledger.removeIgnorePattern(fp)
+                    }
+                }
+            }
+            NotSpendingReason.OWN_MONEY -> {
+                val own = prefs.ownTransferIds; val notOwn = prefs.notOwnTransferIds; val payees = prefs.selfPayees
+                markOwnTransfer(row, rememberPayee = always)
+                offerUndo("Marked as own money") {
+                    prefs.ownTransferIds = own; prefs.notOwnTransferIds = notOwn; prefs.selfPayees = payees
+                    payeesChanged()
+                }
+            }
+        }
+    }
+
+    private fun offerUndo(label: String, undo: () -> Unit) {
+        undoAction = undo
+        _state.update { it.copy(undoLabel = label) }
+    }
+
+    fun undoLast() {
+        undoAction?.invoke()
+        dismissUndo()
+    }
+
+    fun dismissUndo() {
+        undoAction = null
+        _state.update { it.copy(undoLabel = null) }
+    }
+
+    /** Count this message again: clears your mark, and overrides "like this" and duplicate detection. */
+    fun countIt(smsId: Long) = mutate { ledger.setMark(smsId, MarkReason.KEEP) }
+
+    /** Stop ignoring messages of this shape. */
+    fun removeIgnorePattern(fingerprint: String) = mutate { ledger.removeIgnorePattern(fingerprint) }
+
     fun setReminders(r: ReminderSettings) {
         prefs.reminders = r
         _state.update { it.copy(reminders = r) }
@@ -239,11 +318,13 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** "This is money moving between my own accounts": remember the message and its payee. */
-    fun markOwnTransfer(row: SmsRow) {
+    fun markOwnTransfer(row: SmsRow) = markOwnTransfer(row, rememberPayee = true)
+
+    fun markOwnTransfer(row: SmsRow, rememberPayee: Boolean) {
         val t = row.result as? ParseResult.Transaction ?: return
         prefs.ownTransferIds += row.sms.id
         prefs.notOwnTransferIds -= row.sms.id
-        t.counterparty?.let { prefs.selfPayees += TransactionParser.normalizePayee(it) }
+        if (rememberPayee) t.counterparty?.let { prefs.selfPayees += TransactionParser.normalizePayee(it) }
         payeesChanged()
     }
 
@@ -327,8 +408,10 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     .sortedWith(compareByDescending<SenderStat> { it.transactionLike }.thenByDescending { it.total })
 
-                ScanResult(rows, reasons, totals, Analysis.balanceGaps(txns), senders, snap)
+                val store = LedgerStore.get(getApplication())
+                ScanResult(rows, reasons, totals, Analysis.balanceGaps(txns), senders, snap, store.ignorePatterns(), store.marks())
             }
+            rowCache = result.snap.rows.associateBy { it.sms.id }
             _state.update {
                 it.copy(
                     scanning = false,
@@ -343,6 +426,8 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     categories = result.snap.categories,
                     categoryReport = result.snap.categoryReport,
                     streaks = result.snap.streaks,
+                    ignorePatterns = result.patterns,
+                    marks = result.marks,
                 )
             }
         }
@@ -355,6 +440,8 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         val gaps: List<BalanceGap>,
         val senders: List<SenderStat>,
         val snap: dev.expenselogger.probe.data.Snapshot,
+        val patterns: List<IgnorePattern>,
+        val marks: Map<Long, MarkReason>,
     )
 
     fun loadNotifications() {

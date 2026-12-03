@@ -394,8 +394,13 @@ fun PaymentSheet(
     onWorth: (Boolean?) -> Unit,
     onNote: (String?) -> Unit,
     onDeleteCash: () -> Unit,
+    /** The SMS this payment came from, shown on request. */
+    message: String? = null,
+    /** Opens "Why isn't this spending?"; null hides the action (cash, refunds). */
+    onNotSpending: (() -> Unit)? = null,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showMessage by remember { mutableStateOf(false) }
     var remember by remember { mutableStateOf(payment.payee != null && Insights.normalizePayee(payment.payee) != Insights.UNKNOWN_PAYEE) }
     var editingNote by remember { mutableStateOf(false) }
     if (editingNote) NoteDialog(payment.note.orEmpty(), onDismiss = { editingNote = false }) { onNote(it.trim().ifEmpty { null }); editingNote = false }
@@ -445,6 +450,17 @@ fun PaymentSheet(
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
                 Text("Edit", style = MaterialTheme.typography.labelLarge, color = C.primary)
+            }
+            if (message != null) {
+                if (showMessage) MessagePreview(message, maxLines = 12)
+                else Text(
+                    "Show the SMS", style = MaterialTheme.typography.labelLarge, color = C.ink2,
+                    modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { showMessage = true }.padding(vertical = 8.dp),
+                )
+            }
+            // Thumb zone: the "this is wrong" actions sit last.
+            if (onNotSpending != null) {
+                GhostButton("Not spending…", Modifier.fillMaxWidth().height(48.dp), onClick = onNotSpending)
             }
             if (payment.source == PaymentSource.CASH) {
                 TextButton(onClick = { onDeleteCash(); onDismiss() }) { Text("Delete cash entry", color = C.criticalText) }

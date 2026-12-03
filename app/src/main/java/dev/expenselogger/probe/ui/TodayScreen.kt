@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.Payment
+import dev.expenselogger.probe.parser.NotSpendingReason
 import dev.expenselogger.probe.util.money
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -66,6 +67,7 @@ class TodayActions(
     val setNote: (String, String?) -> Unit = { _, _ -> },
     val addCash: (Double, String?, String?) -> Unit = { _, _, _ -> },
     val deleteCash: (String) -> Unit = {},
+    val notSpending: (String, NotSpendingReason, Boolean) -> Unit = { _, _, _ -> },
 )
 
 @Composable
@@ -76,6 +78,7 @@ fun TodayScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -
             nav = nav, allowSms = perms.requestSms,
             categorize = vm::categorize, setWorth = vm::setWorth, setNote = vm::setNote,
             addCash = { a, p, c -> vm.addCash(a, p, c) }, deleteCash = vm::deleteCash,
+            notSpending = vm::notSpending,
         ),
     )
 }
@@ -152,10 +155,11 @@ fun TodayContent(
     }
 
     s.payments.firstOrNull { it.id == open }?.let { p ->
-        PaymentSheet(
-            p, s.categories, onDismiss = { open = null },
+        PaymentDetails(
+            p, s, onDismiss = { open = null },
             onCategorize = { c, rem -> a.categorize(p.id, c, rem) },
             onWorth = { a.setWorth(p.id, it) }, onNote = { a.setNote(p.id, it) }, onDeleteCash = { a.deleteCash(p.id) },
+            onNotSpending = { reason, always -> a.notSpending(p.id, reason, always) },
         )
     }
     if (addingCash) CashSheet(s.categories, onDismiss = { addingCash = false }) { amt, who, cat -> a.addCash(amt, who, cat); addingCash = false }

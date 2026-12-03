@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.ledger.CategorySource
 import dev.expenselogger.probe.ledger.Payment
+import dev.expenselogger.probe.ledger.PaymentSource
+import dev.expenselogger.probe.parser.NotSpendingReason
 import dev.expenselogger.probe.util.money
 import java.time.LocalDate
 
@@ -47,11 +49,12 @@ class ReviewActions(
     val categorize: (String, String?, Boolean) -> Unit = { _, _, _ -> },
     val setWorth: (String, Boolean?) -> Unit = { _, _ -> },
     val markReviewed: () -> Unit = {},
+    val notSpending: (String, NotSpendingReason, Boolean) -> Unit = { _, _, _ -> },
 )
 
 @Composable
 fun ReviewScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -> Unit) {
-    ReviewContent(s, pad, ReviewActions(nav, vm::categorize, vm::setWorth, { vm.markReviewed() }))
+    ReviewContent(s, pad, ReviewActions(nav, vm::categorize, vm::setWorth, { vm.markReviewed() }, vm::notSpending))
 }
 
 /** Today's payments still to rate, newest first. Shared with Today's "Review" prompt. */
@@ -105,6 +108,12 @@ fun ReviewContent(
 @Composable
 private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onDone: () -> Unit) {
     val payeeKnown = p.payee != null && Insights.normalizePayee(p.payee) != Insights.UNKNOWN_PAYEE
+    var asking by rememberSaveable(p.id) { mutableStateOf(false) }
+    if (asking) NotSpendingSheet(p.payee, messageFor(s, p.id), onDismiss = { asking = false }) { reason, always ->
+        a.notSpending(p.id, reason, always)
+        asking = false
+        onDone()
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         // Content sits at the bottom of the free space (thumb zone); scrolls only on small screens.
         BoxWithConstraints(Modifier.weight(1f)) {
@@ -141,6 +150,10 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
         // Thumb zone: the question, Skip, and the two answers.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Was it worth it?", style = MaterialTheme.typography.titleMedium, color = C.ink, modifier = Modifier.weight(1f))
+            if (p.source == PaymentSource.SMS) Text(
+                "Not spending", style = MaterialTheme.typography.labelLarge, color = C.ink2,
+                modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { asking = true }.padding(horizontal = 14.dp, vertical = 14.dp),
+            )
             Text(
                 "Skip", style = MaterialTheme.typography.labelLarge, color = C.ink2,
                 modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onDone).padding(horizontal = 14.dp, vertical = 14.dp),

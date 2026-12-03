@@ -44,6 +44,7 @@ import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.insights.PaceStatus
 import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.ledger.Payment
+import dev.expenselogger.probe.parser.NotSpendingReason
 import dev.expenselogger.probe.util.money
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -56,11 +57,12 @@ class MonthActions(
     val setWorth: (String, Boolean?) -> Unit = { _, _ -> },
     val setNote: (String, String?) -> Unit = { _, _ -> },
     val deleteCash: (String) -> Unit = {},
+    val notSpending: (String, NotSpendingReason, Boolean) -> Unit = { _, _, _ -> },
 )
 
 @Composable
 fun MonthScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -> Unit) {
-    MonthContent(s, pad, MonthActions(nav, vm::categorize, vm::setWorth, vm::setNote, vm::deleteCash))
+    MonthContent(s, pad, MonthActions(nav, vm::categorize, vm::setWorth, vm::setNote, vm::deleteCash, vm::notSpending))
 }
 
 /** Sentinel for the "Unsorted" group in the category sheet. */
@@ -97,10 +99,11 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions) {
         }
     }
     s.payments.firstOrNull { it.id == open }?.let { p ->
-        PaymentSheet(
-            p, s.categories, onDismiss = { open = null },
+        PaymentDetails(
+            p, s, onDismiss = { open = null },
             onCategorize = { c, rem -> a.categorize(p.id, c, rem) },
             onWorth = { a.setWorth(p.id, it) }, onNote = { a.setNote(p.id, it) }, onDeleteCash = { a.deleteCash(p.id) },
+            onNotSpending = { reason, always -> a.notSpending(p.id, reason, always) },
         )
     }
 }

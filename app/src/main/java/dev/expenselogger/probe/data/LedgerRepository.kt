@@ -45,7 +45,7 @@ object LedgerRepository {
         val prefs = Prefs(context)
         val store = LedgerStore.get(context)
         val active = SimRepo.activeSims(context).map { it.subId }.toSet()
-        val rows = SmsPipeline.process(raw, SmsPipeline.inputs(prefs, active))
+        val rows = SmsPipeline.process(raw, SmsPipeline.inputs(prefs, active, store))
         val categories = store.categories()
         val payments = Ledger.build(smsSpends(rows), store.cash(), store.assignments(), store.payeeRules(), categories)
         val zone = ZoneId.systemDefault()
