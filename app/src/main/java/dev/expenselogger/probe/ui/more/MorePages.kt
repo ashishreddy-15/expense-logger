@@ -109,9 +109,6 @@ fun MoreHome(
     // Settings is a bottom-bar tab: no back arrow (system back returns to Today).
     SettingsPage(
         "Settings", pad, onBack = null, bottomPadding = 8.dp,
-        trailing = {
-            IconButton(onClick = { onOpen(MorePage.ABOUT) }) { Icon(Icons.Outlined.PrivacyTip, contentDescription = "About & privacy") }
-        },
     ) {
         if (!s.hasSms) item {
             Callout(
@@ -190,6 +187,17 @@ fun MoreHome(
                 )
                 RowDivider()
                 SettingsRow("Message log", "Every SMS, and why some were skipped", onClick = { onOpen(MorePage.SMS_LOG) }, icon = Icons.Outlined.Sms)
+            }
+        }
+        // A labelled row, not a bare icon: it also holds Permissions and the notification log.
+        // On shorter phones this last row may need a small scroll.
+        item { GroupGap() }
+        item {
+            RowsCard {
+                SettingsRow(
+                    "About & privacy", "Permissions, notification log",
+                    onClick = { onOpen(MorePage.ABOUT) }, icon = Icons.Outlined.PrivacyTip,
+                )
             }
         }
     }
