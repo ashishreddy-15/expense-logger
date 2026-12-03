@@ -194,7 +194,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Compos
     }
 }
 
-/** A question the user answers right below it ("Was it worth it?"): titleMedium in ink. */
+/** A question the user answers right below it ("Any regret?"): titleMedium in ink. */
 @Composable
 fun Question(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = C.ink, modifier = modifier)
@@ -332,7 +332,6 @@ fun PaymentRow(payment: Payment, categories: List<Category>, onClick: () -> Unit
             )
             when {
                 payment.isRefund -> TagPill("Refund", C.goodSoft, C.goodText)
-                payment.worth == true -> TagPill("Worth it", C.goodSoft, C.goodText)
                 payment.worth == false -> TagPill("Regret", C.criticalSoft, C.criticalText)
             }
         }
@@ -367,13 +366,13 @@ fun Chip(label: String, selected: Boolean, dot: Color? = null, onClick: () -> Un
     )
 }
 
-/** Two-way choice: Regret | Worth it, as an Expressive connected button group. Tapping the active side clears it. */
+/** Two-way choice: Regret | No regret, as an Expressive connected button group. Tapping the active side clears it. */
 @Composable
 fun WorthToggle(worth: Boolean?, onChange: (Boolean?) -> Unit) {
     ConnectedChoice(
         options = listOf(
             Choice(false, "Regret", Icons.Filled.Close, C.criticalSoft, C.criticalText),
-            Choice(true, "Worth it", Icons.Filled.Check, C.goodSoft, C.goodText),
+            Choice(true, "No regret", Icons.Filled.Check, C.goodSoft, C.goodText),
         ),
         selected = worth,
         onSelect = { v -> onChange(if (worth == v) null else v) },
@@ -562,7 +561,7 @@ fun PaymentSheet(
                 Text("${payeeTitle(payment.payee)} · ${whenLabel(payment.timeMillis)}", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
             }
             if (!payment.isRefund) {
-                Question("Was it worth it?")
+                Question("Any regret?")
                 WorthToggle(payment.worth, onWorth)
             }
             Label("Category")

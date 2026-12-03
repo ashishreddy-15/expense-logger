@@ -35,15 +35,15 @@ Today · Month · Review · Settings (sample data).
 Kept small on purpose: each screen answers one question without scrolling. Built with Material 3 Expressive (Material You, as in Android 16+): springy motion, buttons that morph when pressed, connected button groups; colours follow your wallpaper on Android 12+, while green / amber / red always mean the same thing. Anything you can tap looks like a button, an accent-coloured link, or a row with a chevron or switch. Read at the top, act at the bottom: navigation (Today · Month · Settings) and actions sit in the thumb zone, and you can swipe between Today and Month.
 
 - **Today**: what's left to spend today, and what today's spending does to tomorrow's limit. Today's payments. A bottom dock holds the day's one action, **Review today**, plus **+ Cash** for spends with no SMS.
-- **Month**: where you'll land at this pace, what you marked "not worth it", and where the money went (top categories, optional limits).
-- **Review** (from Today or the evening notification): one payment per screen, "Regret" or "Worth it". Category is optional and filled in automatically for payees you've sorted before.
+- **Month**: where you'll land at this pace, what you regretted, and where the money went (top categories, optional limits).
+- **Review** (from Today or the evening notification): one payment per screen: "Any regret?" → **Regret** or **No regret**. Necessities (payments in a Need category: rent, bills, groceries, health, transport, education) are never asked about. Category is optional and filled in automatically for payees you've sorted before.
 - **Not spending**: tap any SMS payment (or use the option in Review) → **Not spending…**, then pick *Not a real payment* (spam, reminder, autopay alert; optionally ignore messages like this from now on), *Duplicate*, or *Moving my own money* (own transfer or card bill; optionally always for that payee). An **Undo** bar appears for a few seconds. Everything not counted, and the way back ("Count it", "Stop"), is in **Settings → Own transfers & ignored**. The payment sheet can also show the original SMS.
 - **Settings** (bottom bar), grouped by what you want to do: **Budget** (budget, categories, notifications); **What counts as spending** (accounts & SIMs, own transfers & ignored, bank senders); **Messages** (scan period, message log with CSV export, and About & privacy with permissions and the notification log under Diagnostics). **Edit** on the Today card jumps straight to your budget and back.
 
 Notifications (optional, in Settings):
 
 - **After every payment**: "₹349 at Swiggy · ₹380 left for today · Tomorrow's limit drops to ₹891".
-- **Evening check-in** (default 9 PM): "Today ₹1,240 across 6 payments · 4 to rate: worth it or regret?".
+- **Evening check-in** (default 9 PM): "Today ₹1,240 across 6 payments · 4 to rate: any regrets?".
 - **Weekly recap** (Sunday): this week vs a usual week, top category, regrets.
 
 Screenshot tests (`*ScreenshotTest`) render every screen with synthetic data to `app/build/screenshots/`.

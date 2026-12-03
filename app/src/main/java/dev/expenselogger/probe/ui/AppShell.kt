@@ -136,7 +136,7 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
             BackHandler { onTab(Tab.TODAY) }
             Box(Modifier.align(Alignment.TopCenter).widthIn(max = MAX_CONTENT_WIDTH).statusBarsPadding().navigationBarsPadding()) {
                 ReviewScreen(s, vm, PaddingValues(0.dp), onTab)
-                // Under the header, so it never covers the Regret / Worth it buttons.
+                // Under the header, so it never covers the Regret / No regret buttons.
                 UndoBar(s.undoLabel, vm::undoLast, vm::dismissUndo, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
             }
         } else {

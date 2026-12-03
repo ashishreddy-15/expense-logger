@@ -261,7 +261,7 @@ private fun WhereItWent(cr: CategoryReport, onOpen: (String) -> Unit) {
     }
 }
 
-/** What you marked "not worth it": the most direct list of things to cut. */
+/** What you regretted: the most direct list of things to cut. */
 @Composable
 private fun Regrets(inPeriod: List<Payment>, r: Report, onSeeAll: () -> Unit, onOpen: (String) -> Unit) {
     val regrets = inPeriod.filter { it.worth == false && !it.isRefund }
@@ -275,7 +275,7 @@ private fun Regrets(inPeriod: List<Payment>, r: Report, onSeeAll: () -> Unit, on
         if (regrets.isEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                if (inPeriod.any { it.worth != null }) "Nothing marked as regret this month." else "Rate payments in the evening review to see what wasn't worth it.",
+                if (inPeriod.any { it.worth != null }) "Nothing marked as regret this month." else "Rate payments in the evening review to see what you regret.",
                 style = MaterialTheme.typography.bodyMedium, color = C.ink2,
             )
             return@Column

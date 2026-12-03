@@ -21,7 +21,7 @@ data class CategoryReport(
     val needs: Double,
     val wants: Double,
     val uncategorized: Double,
-    /** Sum and count of payments you marked "not worth it" this period. */
+    /** Sum and count of payments you regretted this period. */
     val regretted: Double,
     val regrettedCount: Int,
     val worthIt: Double,

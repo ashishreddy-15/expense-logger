@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -80,11 +81,11 @@ fun ReviewScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) 
 
 /** Today's payments still to rate, newest first. Shared with Today's "Review" prompt. */
 fun reviewQueue(payments: List<Payment>, today: LocalDate): List<Payment> =
-    payments.filter { localDate(it.timeMillis) == today && !it.isRefund && it.worth == null }
+    payments.filter { localDate(it.timeMillis) == today && it.toRate }
         .sortedByDescending { it.timeMillis }
 
 /**
- * The evening habit, ~20 seconds: one payment per screen, "Regret" or "Worth it" moves on.
+ * The evening habit, ~20 seconds: one payment per screen, "Regret" or "No regret" moves on.
  * Category is optional and pre-filled for payees you've sorted before.
  */
 @Composable
@@ -97,10 +98,17 @@ fun ReviewContent(
 ) {
     // Handled locally so the next card appears instantly; the ledger update follows.
     var handled by rememberSaveable { mutableStateOf(initialHandled.toList()) }
-    val all = reviewQueue(s.payments, today)
+    // The card on screen stays until you answer or skip it, even if picking a Need category
+    // (e.g. Bills) means it would no longer be asked about.
+    var shownId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pinned = s.payments.firstOrNull { it.id == shownId && it.worth == null && it.id !in handled }
+    val all = reviewQueue(s.payments, today).let { q ->
+        if (pinned == null || q.any { it.id == pinned.id }) q else (q + pinned).sortedByDescending { it.timeMillis }
+    }
     val queue = all.filter { it.id !in handled }
     val total = all.size + handled.count { id -> all.none { it.id == id } }
-    val current = queue.firstOrNull()
+    val current = queue.firstOrNull { it.id == shownId } ?: queue.firstOrNull()
+    SideEffect { shownId = current?.id }
 
     Column(Modifier.fillMaxSize().padding(pad)) {
         var asking by rememberSaveable(current?.id) { mutableStateOf(false) }
@@ -191,7 +199,7 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
            }
           }
         }
-        Question("Was it worth it?")
+        Question("Any regret?")
         Spacer(Modifier.height(12.dp))
         // Expressive button group: the answer you press widens, then you move on.
         ButtonGroup(overflowIndicator = {}, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -203,7 +211,7 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
             )
             customItem(
                 buttonGroupContent = {
-                    BigChoice("Worth it", Icons.Filled.Check, C.goodSoft, C.goodText) { a.setWorth(p.id, true); onDone() }
+                    BigChoice("No regret", Icons.Filled.Check, C.goodSoft, C.goodText) { a.setWorth(p.id, true); onDone() }
                 },
                 menuContent = {},
             )

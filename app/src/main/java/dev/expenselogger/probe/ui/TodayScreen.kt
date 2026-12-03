@@ -370,7 +370,7 @@ private fun Dock(s: UiState, todays: List<Payment>, today: LocalDate, onReview: 
     Column(Modifier.fillMaxWidth().background(C.background).padding(horizontal = Dimens.Gutter).padding(top = 6.dp, bottom = 8.dp)) {
         when {
             pending > 0 -> Text(
-                "$pending to rate · worth it or regret?$streakText",
+                "$pending to rate · any regrets?$streakText",
                 style = MaterialTheme.typography.bodySmall, color = C.ink2,
             )
             reviewed -> StatusMark(StatusLevel.GOOD, "Today reviewed$streakText")

@@ -171,7 +171,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** true = worth it, false = regret, null = clear. */
+    /** false = regret, true = no regret, null = clear. */
     fun setWorth(paymentId: String, worth: Boolean?) = mutate { ledger.setWorth(paymentId, worth) }
 
     fun setNote(paymentId: String, note: String?) = mutate { ledger.setNote(paymentId, note) }

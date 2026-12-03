@@ -35,6 +35,24 @@ class LedgerTest {
         assertNull(p["sms:3"]!!.categoryId)
     }
 
+    @Test fun necessitiesAreNeverAskedAbout() {
+        val p = Ledger.build(
+            listOf(
+                SmsSpend(1, at(9), 1200.0, "AIRTEL", null),   // bills: a Need
+                SmsSpend(2, at(10), 400.0, "SWIGGY", null),   // food: a Want
+                SmsSpend(3, at(11), 90.0, null, null),        // uncategorised: asked
+                SmsSpend(4, at(12), 300.0, "ZARA", null),     // rated already
+                SmsSpend(5, at(13), -200.0, "SWIGGY", null),  // refund
+            ),
+            emptyList(),
+            assignments = mapOf("sms:4" to Assignment("sms:4", "shopping", false, null)),
+            payeeRules = mapOf("AIRTEL" to "bills", "SWIGGY" to "food"),
+            categories = cats,
+        ).associateBy { it.id }
+        assertEquals(true, p["sms:1"]!!.isNeed)
+        assertEquals(listOf("sms:2", "sms:3"), p.values.filter { it.toRate }.map { it.id }.sorted())
+    }
+
     @Test fun categoryReportSplitsNeedsWantsAndRegrets() {
         val payments = Ledger.build(
             listOf(
