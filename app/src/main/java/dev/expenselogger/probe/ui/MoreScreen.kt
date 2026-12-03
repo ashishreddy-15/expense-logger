@@ -38,7 +38,9 @@ fun MoreScreen(
     var page by rememberSaveable { mutableStateOf(initialPage) }
     /** Category being edited on CATEGORY_EDIT; null = a new one. */
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    val back = { page = page.parent }
+    // Entered directly on a sub-page (e.g. Budget from Today): back and save return to where we came from.
+    val direct = initialPage != MorePage.HOME
+    val back: () -> Unit = { if (direct && page == initialPage) onClose() else { page = page.parent } }
     BackHandler(enabled = page != MorePage.HOME) { back() }
 
     // Deeper pages slide in from the right; going back slides the other way.
@@ -53,7 +55,7 @@ fun MoreScreen(
             s, pad, onOpen = { page = it }, onAllowSms = perms.requestSms, onClose = onClose,
             onAllowNotifications = perms.requestPostNotifications,
         )
-        MorePage.BUDGET -> BudgetPage(s.budget, pad, back, onSave = { vm.setBudget(it); page = MorePage.HOME })
+        MorePage.BUDGET -> BudgetPage(s.budget, pad, back, onSave = { vm.setBudget(it); if (direct) onClose() else page = MorePage.HOME })
         MorePage.CATEGORIES -> CategoriesPage(s.categories, pad, back, onEdit = { editingId = it?.id; page = MorePage.CATEGORY_EDIT })
         MorePage.CATEGORY_EDIT -> key(editingId) {
             CategoryEditPage(
