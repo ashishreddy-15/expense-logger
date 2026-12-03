@@ -51,33 +51,43 @@ import java.util.Locale
 
 /** Sub-pages of Settings, with the page each one goes back to. */
 enum class MorePage(val parentName: String?) {
-    HOME(null), BUDGET("HOME"), CATEGORIES("HOME"), CATEGORY_EDIT("CATEGORIES"), REMINDERS("HOME"),
-    ALERTS("HOME"), ACCOUNTS("HOME"), PERMISSIONS("HOME"), DATA("HOME"),
-    SMS_LOG("DATA"), SENDERS("DATA"), NOTIF_LOG("DATA"), ABOUT("HOME");
+    HOME(null), BUDGET("HOME"), CATEGORIES("HOME"), CATEGORY_EDIT("CATEGORIES"), NOTIFICATIONS("HOME"),
+    ACCOUNTS("HOME"), NOT_COUNTED("HOME"), SENDERS("HOME"), SCAN("HOME"), SMS_LOG("HOME"),
+    ABOUT("HOME"), PERMISSIONS("ABOUT"), NOTIF_LOG("ABOUT");
 
     val parent: MorePage get() = parentName?.let { valueOf(it) } ?: HOME
 }
 
 // ---------------------------------------------------------------- home
 
-/** What needs attention among the permissions (for the home row). */
-private fun missingPermissions(s: UiState): List<String> = buildList {
-    if (!s.hasSms) add("SMS")
-    if (!s.hasPostNotifications) add("notifications")
-    if (!s.hasPhone) add("SIM list")
-}
-
 @Composable
-fun MoreHome(s: UiState, pad: PaddingValues, onOpen: (MorePage) -> Unit, onAllowSms: () -> Unit, onClose: () -> Unit) {
+fun MoreHome(
+    s: UiState,
+    pad: PaddingValues,
+    onOpen: (MorePage) -> Unit,
+    onAllowSms: () -> Unit,
+    onClose: () -> Unit,
+    onAllowNotifications: () -> Unit = {},
+) {
+    val r = s.reminders
+    val remindersOn = r.dailyReview || r.weeklyRecap
+    val notifBlocked = (remindersOn || s.nudges) && !s.hasPostNotifications
     // Settings is a bottom-bar tab: no back arrow (system back returns to Today).
     SettingsPage("Settings", pad, onBack = null) {
         if (!s.hasSms) item {
             Callout(
                 "SMS access is off", "Needed to find payments. Read-only.",
                 action = "Allow", onAction = onAllowSms,
-                modifier = Modifier.padding(bottom = 20.dp),
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        } else if (notifBlocked) item {
+            Callout(
+                "Notifications are off", "Reminders and alerts can't show yet.",
+                action = "Allow", onAction = onAllowNotifications,
+                modifier = Modifier.padding(bottom = 8.dp),
             )
         }
+        item { GroupLabel("Budget") }
         item {
             RowsCard {
                 val b = s.budget
@@ -95,29 +105,19 @@ fun MoreHome(s: UiState, pad: PaddingValues, onOpen: (MorePage) -> Unit, onAllow
                     onClick = { onOpen(MorePage.CATEGORIES) },
                 )
                 RowDivider()
-                val r = s.reminders
                 val parts = buildList {
                     if (r.dailyReview) add("Check-in ${clock(r.dailyReviewAt)}")
-                    if (r.weeklyRecap) add(if (isEmpty()) "Weekly recap" else "weekly recap")
+                    if (r.weeklyRecap) add(if (isEmpty()) "Weekly recap" else "recap")
+                    if (s.nudges) add("alerts on")
                 }
-                val remindersBlocked = !s.hasPostNotifications && parts.isNotEmpty()
                 SettingsRow(
-                    "Reminders",
+                    "Notifications",
                     if (parts.isEmpty()) "Off" else parts.joinToString(" · "),
-                    onClick = { onOpen(MorePage.REMINDERS) },
-                    status = if (remindersBlocked) StatusLevel.WARNING to "Notifications are off" else null,
-                )
-                RowDivider()
-                val alertsWork = s.nudges && s.hasReceiveSms && s.hasPostNotifications
-                SettingsRow(
-                    "Payment alerts",
-                    if (alertsWork) "On" else if (s.nudges) null else "Off",
-                    onClick = { onOpen(MorePage.ALERTS) },
-                    status = if (s.nudges && !alertsWork) StatusLevel.WARNING to "Needs permission" else null,
+                    onClick = { onOpen(MorePage.NOTIFICATIONS) },
                 )
             }
         }
-        item { GroupGap() }
+        item { GroupLabel("What counts as spending") }
         item {
             RowsCard {
                 val accounts = s.myAccounts.split(',').map { it.trim() }.filter { it.isNotEmpty() }
@@ -128,24 +128,36 @@ fun MoreHome(s: UiState, pad: PaddingValues, onOpen: (MorePage) -> Unit, onAllow
                     onClick = { onOpen(MorePage.ACCOUNTS) },
                 )
                 RowDivider()
-                val missing = missingPermissions(s)
+                val own = s.selfPayees.split(',').count { it.isNotBlank() }
                 SettingsRow(
-                    "Permissions",
-                    if (missing.isEmpty()) "All allowed" else null,
-                    onClick = { onOpen(MorePage.PERMISSIONS) },
-                    status = if (missing.isEmpty()) null else StatusLevel.WARNING to "Needs ${missing.joinToString(", ")}",
+                    "Own transfers & ignored",
+                    if (own == 0) "None set" else "$own own payee" + if (own > 1) "s" else "",
+                    onClick = { onOpen(MorePage.NOT_COUNTED) },
                 )
+                RowDivider()
+                val senders = s.senders.count { it.inBankList }
+                SettingsRow(
+                    "Bank senders",
+                    if (senders == 0) "None yet" else "$senders sender" + if (senders > 1) "s" else "",
+                    onClick = { onOpen(MorePage.SENDERS) },
+                )
+            }
+        }
+        item { GroupLabel("Messages") }
+        item {
+            RowsCard {
+                SettingsRow(
+                    "Scan period",
+                    "Last ${s.scanDays} days" + if (s.scannedCount > 0) " · %,d read".format(s.scannedCount) else "",
+                    onClick = { onOpen(MorePage.SCAN) },
+                )
+                RowDivider()
+                SettingsRow("Message log", "Every SMS, and why some were skipped", onClick = { onOpen(MorePage.SMS_LOG) })
             }
         }
         item { GroupGap() }
         item {
             RowsCard {
-                SettingsRow(
-                    "Data & diagnostics",
-                    if (s.scannedCount > 0) "%,d messages read".format(s.scannedCount) else "Nothing read yet",
-                    onClick = { onOpen(MorePage.DATA) },
-                )
-                RowDivider()
                 SettingsRow("About & privacy", "Everything stays on this phone", onClick = { onOpen(MorePage.ABOUT) })
             }
         }
@@ -314,21 +326,29 @@ fun CategoryEditPage(
     }
 }
 
-// ---------------------------------------------------------------- reminders
+// ---------------------------------------------------------------- notifications
 
 @Composable
-fun RemindersPage(
-    reminders: ReminderSettings,
-    hasPostNotifications: Boolean,
+fun NotificationsPage(
+    s: UiState,
     pad: PaddingValues,
     onBack: () -> Unit,
-    onChange: (ReminderSettings) -> Unit,
+    onChangeReminders: (ReminderSettings) -> Unit,
+    onToggleAlerts: (Boolean) -> Unit,
     onAllowNotifications: () -> Unit,
+    onAllowAlerts: () -> Unit,
 ) {
     var picking by remember { mutableStateOf(false) }
-    val r = reminders
-    SettingsPage("Reminders", pad, onBack, intro = "A minute a day keeps spending in check.") {
-        if (!hasPostNotifications) item {
+    val r = s.reminders
+    val alertPermsOk = s.hasReceiveSms && s.hasPostNotifications
+    SettingsPage("Notifications", pad, onBack, intro = "A minute a day keeps spending in check.") {
+        if (s.nudges && !alertPermsOk) item {
+            Callout(
+                "Alerts not working yet", "Needs two permissions.",
+                action = "Allow", onAction = onAllowAlerts,
+                modifier = Modifier.padding(bottom = 16.dp),
+            )
+        } else if ((r.dailyReview || r.weeklyRecap) && !s.hasPostNotifications) item {
             Callout(
                 "Notifications are off", "Reminders can't show yet.",
                 action = "Allow", onAction = onAllowNotifications,
@@ -337,13 +357,32 @@ fun RemindersPage(
         }
         item {
             RowsCard {
-                SwitchRow("Evening check-in", "Sort and rate today's payments", r.dailyReview, { onChange(r.copy(dailyReview = it)) })
+                SwitchRow("Evening check-in", "Sort and rate today's payments", r.dailyReview, { onChangeReminders(r.copy(dailyReview = it)) })
                 if (r.dailyReview) {
                     RowDivider()
                     ValueRow("Time", clock(r.dailyReviewAt)) { picking = true }
                 }
                 RowDivider()
-                SwitchRow("Weekly recap", "Sundays at ${clock(r.dailyReviewAt)}", r.weeklyRecap, { onChange(r.copy(weeklyRecap = it)) })
+                SwitchRow("Weekly recap", "Sundays at ${clock(r.dailyReviewAt)}", r.weeklyRecap, { onChangeReminders(r.copy(weeklyRecap = it)) })
+            }
+        }
+        item { GroupLabel("Payments") }
+        item {
+            RowsCard {
+                SwitchRow(
+                    "Alert after every payment", "A nudge the moment money leaves", s.nudges,
+                    { on -> onToggleAlerts(on); if (on && !alertPermsOk) onAllowAlerts() },
+                )
+            }
+        }
+        item { GroupLabel("Preview") }
+        item {
+            AppCard(padding = 16.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Spend Probe · now", style = MaterialTheme.typography.bodySmall, color = C.ink3)
+                    Text("₹349 spent · Swiggy", style = MaterialTheme.typography.titleMedium.merge(Tnum), color = C.ink)
+                    Text("₹380 left for today", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2)
+                }
             }
         }
     }
@@ -352,7 +391,7 @@ fun RemindersPage(
             title = "Evening check-in",
             initialMinutes = r.dailyReviewAt,
             onDismiss = { picking = false },
-            onPick = { m -> onChange(r.copy(dailyReviewAt = m)); picking = false },
+            onPick = { m -> onChangeReminders(r.copy(dailyReviewAt = m)); picking = false },
         )
     }
 }
@@ -399,45 +438,6 @@ fun TimeDialog(title: String, initialMinutes: Int, onDismiss: () -> Unit, onPick
     )
 }
 
-// ---------------------------------------------------------------- payment alerts
-
-@Composable
-fun AlertsPage(
-    nudges: Boolean,
-    hasReceiveSms: Boolean,
-    hasPostNotifications: Boolean,
-    pad: PaddingValues,
-    onBack: () -> Unit,
-    onToggle: (Boolean) -> Unit,
-    onAllow: () -> Unit,
-) {
-    val permsOk = hasReceiveSms && hasPostNotifications
-    SettingsPage("Payment alerts", pad, onBack, intro = "A nudge the moment money leaves your account.") {
-        item {
-            RowsCard {
-                SwitchRow("Alert after every payment", null, nudges, { on -> onToggle(on); if (on && !permsOk) onAllow() })
-            }
-        }
-        if (nudges && !permsOk) item {
-            Callout(
-                "Not working yet", "Needs two permissions.",
-                action = "Allow", onAction = onAllow,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-        }
-        item { GroupLabel("Preview") }
-        item {
-            AppCard(padding = 16.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Spend Probe · now", style = MaterialTheme.typography.bodySmall, color = C.ink3)
-                    Text("₹349 spent · Swiggy", style = MaterialTheme.typography.titleMedium.merge(Tnum), color = C.ink)
-                    Text("₹380 left for today", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2)
-                }
-            }
-        }
-    }
-}
-
 // ---------------------------------------------------------------- accounts & SIMs
 
 @Composable
@@ -446,15 +446,11 @@ fun AccountsPage(
     pad: PaddingValues,
     onBack: () -> Unit,
     onSaveAccounts: (String) -> Unit,
-    onSaveSelfPayees: (String) -> Unit,
     onToggleSim: (Int) -> Unit,
-    onSetDays: (Int) -> Unit,
-    onScan: () -> Unit,
     onAllowPhone: () -> Unit,
 ) {
     var accounts by rememberSaveable(s.myAccounts) { mutableStateOf(s.myAccounts) }
-    var payees by rememberSaveable(s.selfPayees) { mutableStateOf(s.selfPayees) }
-    SettingsPage("Accounts & SIMs", pad, onBack, intro = "Transfers between your own accounts aren't spending.") {
+    SettingsPage("Accounts & SIMs", pad, onBack, intro = "Only these accounts and SIMs are read.") {
         item {
             AppCard(padding = 16.dp) {
                 Field(
@@ -462,12 +458,6 @@ fun AccountsPage(
                     hint = "Alerts for other accounts are ignored",
                 )
                 SaveRow(changed = accounts.trim() != s.myAccounts) { onSaveAccounts(accounts) }
-                Spacer(Modifier.height(6.dp))
-                Field(
-                    "Your names and UPI IDs", payees, { payees = it }, placeholder = "As banks print them, comma-separated",
-                    hint = "Payments to these are own transfers", singleLine = false,
-                )
-                SaveRow(changed = payees.trim() != s.selfPayees) { onSaveSelfPayees(payees) }
             }
         }
         item { GroupLabel("SIMs to read") }
@@ -485,22 +475,11 @@ fun AccountsPage(
             }
             Hint(if (s.selectedSims.isEmpty()) "None ticked: every SIM is read." else "Only ticked SIMs are read.")
         }
-        item { GroupLabel("How far back to read") }
-        item {
-            Segmented(
-                listOf(30 to "1 mo", 90 to "3 mo", 180 to "6 mo", 365 to "1 yr"),
-                selected = s.scanDays, onSelect = onSetDays,
-            )
-            Spacer(Modifier.height(12.dp))
-            GhostButton(if (s.scanning) "Reading SMS…" else "Read SMS again", Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                if (s.hasSms && !s.scanning) onScan()
-            }
-        }
     }
 }
 
 @Composable
-private fun SaveRow(changed: Boolean, onSave: () -> Unit) {
+internal fun SaveRow(changed: Boolean, onSave: () -> Unit) {
     if (!changed) return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { AccentButton("Save", onSave) }
 }
@@ -551,11 +530,11 @@ private fun PermRow(title: String, body: String, granted: Boolean?, action: Stri
     }
 }
 
-// ---------------------------------------------------------------- data & diagnostics
+// ---------------------------------------------------------------- scan period
 
 @Composable
-fun DataPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MorePage) -> Unit, onScan: () -> Unit, onExport: () -> Unit) {
-    SettingsPage("Data & diagnostics", pad, onBack, intro = "Check what was read from your SMS.") {
+fun ScanPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onSetDays: (Int) -> Unit, onScan: () -> Unit) {
+    SettingsPage("Scan period", pad, onBack, intro = "How far back to read your bank SMS.") {
         item {
             AppCard(padding = 16.dp) {
                 Row {
@@ -565,22 +544,18 @@ fun DataPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MorePa
                 }
                 Text("Last ${s.scanDays} days", style = MaterialTheme.typography.bodySmall, color = C.ink3)
             }
-            Spacer(Modifier.height(12.dp))
-            GhostButton(if (s.scanning) "Reading SMS…" else "Read SMS again", Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                if (s.hasSms && !s.scanning) onScan()
-            }
         }
-        item { GroupGap() }
+        item { GroupLabel("How far back to read") }
         item {
-            RowsCard {
-                SettingsRow("SMS log", "Every message, and why some were skipped", onClick = { onOpen(MorePage.SMS_LOG) })
-                RowDivider()
-                SettingsRow("Senders", "Choose which senders are your banks", onClick = { onOpen(MorePage.SENDERS) })
-                RowDivider()
-                SettingsRow("Notification log", "${s.notifs.size} payment notifications", onClick = { onOpen(MorePage.NOTIF_LOG) })
-                RowDivider()
-                SettingsRow("Export CSV", s.message ?: "Saves to Downloads", onClick = onExport, trailing = {})
-            }
+            Segmented(
+                listOf(30 to "1 mo", 90 to "3 mo", 180 to "6 mo", 365 to "1 yr"),
+                selected = s.scanDays, onSelect = onSetDays,
+            )
+            Hint("Longer takes more time. Then scan again.")
+        }
+        item {
+            Spacer(Modifier.height(24.dp))
+            PrimaryButton(if (s.scanning) "Reading SMS…" else "Scan now", enabled = s.hasSms && !s.scanning) { onScan() }
         }
     }
 }
@@ -593,10 +568,17 @@ private fun Stat(value: String, label: String, modifier: Modifier) {
     }
 }
 
+/** What needs attention among the permissions. */
+private fun missingPermissions(s: UiState): List<String> = buildList {
+    if (!s.hasSms) add("SMS")
+    if (!s.hasPostNotifications) add("notifications")
+    if (!s.hasPhone) add("SIM list")
+}
+
 // ---------------------------------------------------------------- about
 
 @Composable
-fun AboutPage(pad: PaddingValues, onBack: () -> Unit) {
+fun AboutPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MorePage) -> Unit) {
     SettingsPage("About & privacy", pad, onBack, intro = "Turns your bank SMS into a daily picture of your spending.") {
         item {
             RowsCard {
@@ -606,7 +588,21 @@ fun AboutPage(pad: PaddingValues, onBack: () -> Unit) {
                 RowDivider()
                 AboutPoint("Never touches your bank", "Can't open banking or UPI apps, or move money.")
                 RowDivider()
-                AboutPoint("Your data, your files", "Export to CSV any time.")
+                AboutPoint("Your data, your files", "Export to CSV any time from the message log.")
+            }
+        }
+        item { GroupLabel("Diagnostics") }
+        item {
+            RowsCard {
+                val missing = missingPermissions(s)
+                SettingsRow(
+                    "Permissions",
+                    if (missing.isEmpty()) "All allowed" else null,
+                    onClick = { onOpen(MorePage.PERMISSIONS) },
+                    status = if (missing.isEmpty()) null else StatusLevel.WARNING to "Needs ${missing.joinToString(", ")}",
+                )
+                RowDivider()
+                SettingsRow("Notification log", "${s.notifs.size} payment notifications", onClick = { onOpen(MorePage.NOTIF_LOG) })
             }
         }
     }

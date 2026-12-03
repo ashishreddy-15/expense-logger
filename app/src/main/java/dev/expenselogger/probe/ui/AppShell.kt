@@ -27,6 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.expenselogger.probe.ui.more.MorePage
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -93,6 +97,11 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
         }
     }
 
+    // Settings page to open when the Settings tab is entered (Budget when the Today hero is tapped).
+    var moreStart by remember { mutableStateOf(MorePage.HOME) }
+    val goTab: (Tab) -> Unit = { t -> if (t == Tab.MORE) moreStart = MorePage.HOME; onTab(t) }
+    val editBudget = { moreStart = MorePage.BUDGET; onTab(Tab.MORE) }
+
     Box(Modifier.fillMaxSize().background(C.background)) {
         if (tab == Tab.REVIEW) {
             BackHandler { onTab(Tab.TODAY) }
@@ -105,16 +114,16 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
                 Box(Modifier.weight(1f)) {
                     if (tab == Tab.MORE) {
                         BackHandler { onTab(Tab.TODAY) }
-                        MoreScreen(s, vm, PaddingValues(0.dp), perms, onClose = { onTab(Tab.TODAY) })
+                        MoreScreen(s, vm, PaddingValues(0.dp), perms, onClose = { onTab(Tab.TODAY) }, initialPage = moreStart)
                     } else {
                         if (tab == Tab.INSIGHTS) BackHandler { onTab(Tab.TODAY) }
                         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-                            if (page == 0) TodayScreen(s, vm, PaddingValues(0.dp), onTab, perms)
+                            if (page == 0) TodayScreen(s, vm, PaddingValues(0.dp), goTab, perms, onEditBudget = editBudget)
                             else MonthScreen(s, vm, PaddingValues(0.dp), onTab)
                         }
                     }
                 }
-                BottomBar(tab, onTab)
+                BottomBar(tab, goTab)
             }
         }
     }

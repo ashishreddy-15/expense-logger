@@ -37,7 +37,7 @@ Kept small on purpose: each screen answers one question without scrolling. Read 
 - **Today**: what's left to spend today, and what today's spending does to tomorrow's limit. Today's payments. A bottom dock holds the day's one action, **Review today**, plus **+ Cash** for spends with no SMS.
 - **Month**: where you'll land at this pace, what you marked "not worth it", and where the money went (top categories, optional limits).
 - **Review** (from Today or the evening notification): one payment per screen, "Regret" or "Worth it". Category is optional and filled in automatically for payees you've sorted before.
-- **Settings** (bottom bar): budget, categories, reminders, payment alerts, accounts & SIMs, permissions, data & diagnostics (SMS log, senders, notification log, CSV export), privacy.
+- **Settings** (bottom bar), grouped by what you want to do: **Budget** (budget, categories, notifications); **What counts as spending** (accounts & SIMs, own transfers & ignored, bank senders); **Messages** (scan period, message log with CSV export); and About & privacy (with permissions and the notification log under Diagnostics). Tap the big number on Today to jump straight to your budget.
 
 Notifications (optional, in Settings):
 
@@ -49,15 +49,16 @@ Screenshot tests (`*ScreenshotTest`) render every screen with synthetic data to 
 
 ## Using it
 
-1. **Settings**: set a monthly budget (and the day your budget month starts, e.g. salary day). Allow SMS and SIM access. Optionally turn on notification access and the battery
-   exemption. Tick SIMs (none ticked = all), enter the last 4 digits of your accounts and cards,
-   pick how far back to scan, then press **Scan**.
-2. **Settings → Data & diagnostics → Senders**: tick any of your bank or card senders that are missing (the most transaction-like
+1. **Settings → Budget**: set a monthly budget (and the day your budget month starts, e.g. salary day). Allow SMS access when asked.
+   **Accounts & SIMs**: tick SIMs (none ticked = all) and enter the last 4 digits of your accounts and cards.
+   **Scan period**: pick how far back to read (days of messages), then press **Scan now**.
+2. **Settings → Bank senders**: tick any of your bank or card senders that are missing (the most transaction-like
    senders are listed first). Anything ending in `-P` is promotional and always ignored.
-3. **… → SMS log**: totals, why messages were ignored, and the **balance check**. A red gap means money
+3. **Settings → Own transfers & ignored**: add your own names and UPI IDs so money moving between your accounts isn't counted.
+4. **Settings → Message log**: totals, why messages were ignored, and the **balance check**. A red gap means money
    left an account with no SMS explaining it.
-4. **… → Notification log**: leave it running about 2 weeks. *Only in notifications* is what notifications add on top of SMS.
-5. **Export CSV** (Data & diagnostics) saves two files to Downloads. Compare them with your bank statement and mark:
+5. **Settings → About & privacy → Diagnostics → Notification log**: leave it running about 2 weeks. *Only in notifications* is what notifications add on top of SMS. Optionally turn on notification access and the battery exemption under **Permissions** there.
+6. **Export CSV** (top of the Message log) saves two files to Downloads. Compare them with your bank statement and mark:
    - missed: in the statement, not in the app
    - false: in the app, not a real spend
    - wrong: wrong amount or wrong type
