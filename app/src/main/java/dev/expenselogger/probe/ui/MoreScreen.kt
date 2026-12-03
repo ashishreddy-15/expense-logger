@@ -1,6 +1,7 @@
 package dev.expenselogger.probe.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,7 +41,14 @@ fun MoreScreen(
     val back = { page = page.parent }
     BackHandler(enabled = page != MorePage.HOME) { back() }
 
-    when (page) {
+    // Deeper pages slide in from the right; going back slides the other way.
+    val slide = sharedAxisX()
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = { slide(targetState.depth >= initialState.depth && targetState != MorePage.HOME) },
+        label = "settings-page",
+    ) { shown ->
+    when (shown) {
         MorePage.HOME -> MoreHome(
             s, pad, onOpen = { page = it }, onAllowSms = perms.requestSms, onClose = onClose,
             onAllowNotifications = perms.requestPostNotifications,
@@ -72,5 +80,6 @@ fun MoreScreen(
             onOpenListenerSettings = perms.openListenerSettings,
         )
         MorePage.ABOUT -> AboutPage(s, pad, back, onOpen = { page = it })
+    }
     }
 }

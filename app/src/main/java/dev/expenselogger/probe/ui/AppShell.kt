@@ -1,6 +1,7 @@
 package dev.expenselogger.probe.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -121,8 +122,17 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
     val goTab: (Tab) -> Unit = { t -> if (t == Tab.MORE) moreStart = MorePage.HOME; onTab(t) }
     val editBudget = { moreStart = MorePage.BUDGET; onTab(Tab.MORE) }
 
-    Box(Modifier.fillMaxSize().background(C.background)) {
-        if (tab == Tab.REVIEW) {
+    val slide = sharedAxisX()
+    val fade = fadeThrough()
+    // Review is a step deeper than the tabs: it slides in from the right and back out.
+    AnimatedContent(
+        targetState = tab == Tab.REVIEW,
+        transitionSpec = { slide(targetState) },
+        modifier = Modifier.fillMaxSize().background(C.background),
+        label = "review",
+    ) { inReview ->
+      Box(Modifier.fillMaxSize().background(C.background)) {
+        if (inReview) {
             BackHandler { onTab(Tab.TODAY) }
             Box(Modifier.align(Alignment.TopCenter).widthIn(max = MAX_CONTENT_WIDTH).statusBarsPadding().navigationBarsPadding()) {
                 ReviewScreen(s, vm, PaddingValues(0.dp), onTab)
@@ -133,14 +143,22 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
             // Phones use the full width; tablets, foldables and landscape get a readable centred column.
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = MAX_CONTENT_WIDTH).fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.weight(1f)) {
-                    if (tab == Tab.MORE) {
-                        BackHandler { onTab(Tab.TODAY) }
-                        MoreScreen(s, vm, PaddingValues(0.dp), perms, onClose = { onTab(Tab.TODAY) }, initialPage = moreStart)
-                    } else {
-                        if (tab == Tab.INSIGHTS) BackHandler { onTab(Tab.TODAY) }
-                        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-                            if (page == 0) TodayScreen(s, vm, PaddingValues(0.dp), goTab, perms, onEditBudget = editBudget)
-                            else MonthScreen(s, vm, PaddingValues(0.dp), onTab)
+                    // Settings vs Today/Month: a quick fade-through (Today <-> Month keeps its swipe).
+                    AnimatedContent(
+                        targetState = tab == Tab.MORE,
+                        transitionSpec = { fade },
+                        modifier = Modifier.fillMaxSize(),
+                        label = "tabs",
+                    ) { inSettings ->
+                        if (inSettings) {
+                            BackHandler { onTab(Tab.TODAY) }
+                            MoreScreen(s, vm, PaddingValues(0.dp), perms, onClose = { onTab(Tab.TODAY) }, initialPage = moreStart)
+                        } else {
+                            if (tab == Tab.INSIGHTS) BackHandler { onTab(Tab.TODAY) }
+                            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+                                if (page == 0) TodayScreen(s, vm, PaddingValues(0.dp), goTab, perms, onEditBudget = editBudget)
+                                else MonthScreen(s, vm, PaddingValues(0.dp), onTab)
+                            }
                         }
                     }
                     UndoBar(s.undoLabel, vm::undoLast, vm::dismissUndo, Modifier.align(Alignment.BottomCenter))
@@ -148,6 +166,7 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
                 BottomBar(tab, goTab)
             }
         }
+      }
     }
 }
 

@@ -90,6 +90,9 @@ enum class MorePage(val parentName: String?) {
     ABOUT("HOME"), PERMISSIONS("ABOUT"), NOTIF_LOG("ABOUT");
 
     val parent: MorePage get() = parentName?.let { valueOf(it) } ?: HOME
+
+    /** 0 for HOME, 1 for its pages, 2 below that: decides which way a transition slides. */
+    val depth: Int get() = if (this == HOME) 0 else parent.depth + 1
 }
 
 // ---------------------------------------------------------------- home
@@ -265,9 +268,7 @@ fun CategoriesPage(categories: List<Category>, pad: PaddingValues, onBack: () ->
         "Categories", pad, onBack,
         intro = "Needs keep life running. Wants are choices.",
         trailing = {
-            FilledTonalButton(onClick = { onEdit(null) }, modifier = Modifier.padding(end = 12.dp)) {
-                Icon(Icons.Filled.Add, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)); Text("Add")
-            }
+            TonalAction("Add", { onEdit(null) }, Modifier.padding(end = 12.dp), icon = Icons.Filled.Add)
         },
     ) {
         val shown = categories.filterNot { it.hidden }

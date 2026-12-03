@@ -55,6 +55,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.ui.AppCard
+import dev.expenselogger.probe.ui.BtnContent
+import dev.expenselogger.probe.ui.BtnSize
+import dev.expenselogger.probe.ui.btnPadding
+import dev.expenselogger.probe.ui.btnShapes
 import dev.expenselogger.probe.ui.C
 import dev.expenselogger.probe.ui.Choice
 import dev.expenselogger.probe.ui.ConnectedChoice
@@ -226,7 +230,7 @@ fun Callout(
                 if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)
                 if (action != null) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                        Button(onClick = onAction) { Text(action) }
+                        AccentButton(action, onAction)
                     }
                 }
             }
@@ -237,10 +241,10 @@ fun Callout(
 /** Compact filled button for the one main inline action. */
 @Composable
 fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
-    Button(onClick = onClick, modifier = modifier) {
-        if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)) }
-        Text(text)
-    }
+    Button(
+        onClick = onClick, shapes = btnShapes(BtnSize.SMALL), contentPadding = btnPadding(BtnSize.SMALL, icon != null),
+        modifier = modifier.height(BtnSize.SMALL.height),
+    ) { BtnContent(text, icon, BtnSize.SMALL) }
 }
 
 /** Compact tonal button for inline secondary actions; [destructive] uses the error container. */
@@ -254,14 +258,12 @@ fun TonalAction(
     destructive: Boolean = false,
 ) {
     FilledTonalButton(
-        onClick = onClick, modifier = modifier, enabled = enabled,
+        onClick = onClick, modifier = modifier.height(BtnSize.SMALL.height), enabled = enabled,
+        shapes = btnShapes(BtnSize.SMALL), contentPadding = btnPadding(BtnSize.SMALL, icon != null),
         colors = if (destructive) ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer,
         ) else ButtonDefaults.filledTonalButtonColors(),
-    ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)) }
-        Text(text, maxLines = 1)
-    }
+    ) { BtnContent(text, icon, BtnSize.SMALL) }
 }
 
 /** One line of help under a card (not interactive). */

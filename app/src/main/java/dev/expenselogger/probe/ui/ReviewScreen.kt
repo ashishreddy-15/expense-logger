@@ -166,13 +166,11 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
         }
         // Thumb zone: side actions, then the question and the two big answers.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (p.source == PaymentSource.SMS) GhostButton("Not spending", icon = Icons.Outlined.Block) { asking = true }
+            // Both side actions are accent text buttons: clearly tappable, and never confused with
+            // the category chips above (a tonal pill looked like a selected chip).
+            if (p.source == PaymentSource.SMS) LinkButton("Not spending", icon = Icons.Outlined.Block) { asking = true }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Skip")
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(ButtonDefaults.IconSize))
-            }
+            LinkButton("Skip", trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight, onClick = onDone)
         }
         Spacer(Modifier.height(6.dp))
         Text("Was it worth it?", style = MaterialTheme.typography.titleMedium, color = C.ink)
@@ -201,15 +199,12 @@ private fun ButtonGroupScope.BigChoice(label: String, icon: ImageVector, fill: C
     val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
-        shapes = ButtonDefaults.shapes(),
+        shapes = btnShapes(BtnSize.MEDIUM),
         interactionSource = interaction,
-        modifier = Modifier.weight(1f).animateWidth(interaction).height(64.dp),
+        contentPadding = btnPadding(BtnSize.MEDIUM, true),
+        modifier = Modifier.weight(1f).animateWidth(interaction).height(BtnSize.MEDIUM.height),
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
-    ) {
-        Icon(icon, null, Modifier.size(24.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-    }
+    ) { BtnContent(label, icon, BtnSize.MEDIUM) }
 }
 
 /** Summary once nothing is left: today's total, what was regretted, and close the day. */

@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -387,10 +388,10 @@ private fun Dock(s: UiState, todays: List<Payment>, today: LocalDate, onReview: 
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!reviewed || pending > 0) {
-                PrimaryButton(if (pending > 0) "Review today" else "Close the day", Modifier.weight(1f).height(52.dp), icon = Icons.AutoMirrored.Filled.ArrowForward, onClick = onReview)
-                GhostButton("Cash", Modifier.width(124.dp).height(52.dp), icon = Icons.Filled.Add, onClick = onCash)
+                PrimaryButton(if (pending > 0) "Review today" else "Close the day", Modifier.weight(1f), icon = Icons.Outlined.RateReview, onClick = onReview)
+                GhostButton("Cash", Modifier.width(124.dp), icon = Icons.Filled.Add, onClick = onCash)
             } else {
-                GhostButton("Add cash spend", Modifier.weight(1f).height(52.dp), icon = Icons.Filled.Add, onClick = onCash)
+                GhostButton("Add cash spend", Modifier.weight(1f), icon = Icons.Filled.Add, onClick = onCash)
             }
         }
     }

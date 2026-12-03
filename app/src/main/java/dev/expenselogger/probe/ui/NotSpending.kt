@@ -150,7 +150,7 @@ fun NotSpendingContent(
         }
         if (message != null) MessagePreview(message)
         Spacer(Modifier.height(4.dp))
-        PrimaryButton("Don't count it", Modifier.fillMaxWidth().height(52.dp), icon = Icons.Outlined.Block) {
+        PrimaryButton("Don't count it", icon = Icons.Outlined.Block) {
             val always = when (reason) {
                 NotSpendingReason.NOT_PAYMENT -> likeThis
                 NotSpendingReason.OWN_MONEY -> alwaysPayee

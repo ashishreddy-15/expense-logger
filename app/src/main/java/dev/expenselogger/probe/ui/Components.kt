@@ -362,24 +362,83 @@ fun <T> ConnectedChoice(options: List<Choice<T>>, selected: T?, onSelect: (T) ->
     }
 }
 
-/** Main action: Material filled button, full width; its shape morphs when pressed (Expressive). */
+/**
+ * Button sizes (Material 3 Expressive tokens). Every button in the app uses one of these, so
+ * height, label, icon, padding and corner shape always match:
+ *  - MEDIUM (56dp): the main actions of a screen (dock, answers, Save, sheet actions).
+ *  - SMALL (40dp, 48dp touch target): inline actions inside rows, cards and banners.
+ */
+enum class BtnSize(val height: Dp) { SMALL(40.dp), MEDIUM(56.dp) }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, onClick: () -> Unit) {
-    Button(onClick = onClick, shapes = ButtonDefaults.shapes(), enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)) }
-        Text(text)
+fun btnShapes(size: BtnSize) = ButtonDefaults.shapesFor(size.height)
+
+fun btnPadding(size: BtnSize, icon: Boolean) = ButtonDefaults.contentPaddingFor(size.height, hasStartIcon = icon)
+
+/** Icon + label sized for [size]. Shared by every button. */
+@Composable
+fun BtnContent(text: String, icon: ImageVector?, size: BtnSize, trailingIcon: ImageVector? = null) {
+    if (icon != null) {
+        Icon(icon, null, Modifier.size(ButtonDefaults.iconSizeFor(size.height)))
+        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(size.height)))
+    }
+    Text(
+        text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = if (size == BtnSize.MEDIUM) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+    )
+    if (trailingIcon != null) {
+        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(size.height)))
+        Icon(trailingIcon, null, Modifier.size(ButtonDefaults.iconSizeFor(size.height)))
     }
 }
 
-/** Secondary action: Material tonal button (a soft filled shape, so it reads as a button). */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Main action: filled button (full width by default); its shape morphs when pressed. */
 @Composable
-fun GhostButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, shapes = ButtonDefaults.shapes(), modifier = modifier.heightIn(min = 48.dp)) {
-        if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)) }
-        Text(text)
-    }
+fun PrimaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    size: BtnSize = BtnSize.MEDIUM,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick, shapes = btnShapes(size), enabled = enabled,
+        contentPadding = btnPadding(size, icon != null),
+        modifier = modifier.fillMaxWidth().height(size.height),
+    ) { BtnContent(text, icon, size) }
+}
+
+/** Secondary action: tonal button (a soft filled shape, so it reads as a button). */
+@Composable
+fun GhostButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    size: BtnSize = BtnSize.MEDIUM,
+    onClick: () -> Unit,
+) {
+    FilledTonalButton(
+        onClick = onClick, shapes = btnShapes(size), contentPadding = btnPadding(size, icon != null),
+        modifier = modifier.height(size.height),
+    ) { BtnContent(text, icon, size) }
+}
+
+/** Low-emphasis action: accent-coloured text (+ optional icons). Never grey: grey text is not tappable. */
+@Composable
+fun LinkButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+    color: Color = MaterialTheme.colorScheme.primary,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick, shapes = btnShapes(BtnSize.SMALL), modifier = modifier.heightIn(min = 48.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = color),
+    ) { BtnContent(text, icon, BtnSize.SMALL, trailingIcon) }
 }
 
 /**
@@ -477,22 +536,14 @@ fun PaymentSheet(
             }
             if (message != null) {
                 if (showMessage) MessagePreview(message, maxLines = 12)
-                else TextButton(onClick = { showMessage = true }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
-                    Icon(Icons.AutoMirrored.Outlined.Message, null, Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text("Show the SMS")
-                }
+                else LinkButton("Show the SMS", icon = Icons.AutoMirrored.Outlined.Message) { showMessage = true }
             }
             // Thumb zone: the "this is wrong" actions sit last.
             if (onNotSpending != null) {
                 GhostButton("Not spending…", Modifier.fillMaxWidth(), icon = Icons.Outlined.Block, onClick = onNotSpending)
             }
             if (payment.source == PaymentSource.CASH) {
-                TextButton(onClick = { onDeleteCash(); onDismiss() }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Icon(Icons.Outlined.Delete, null, Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text("Delete cash entry")
-                }
+                LinkButton("Delete cash entry", icon = Icons.Outlined.Delete, color = MaterialTheme.colorScheme.error) { onDeleteCash(); onDismiss() }
             }
         }
     }
