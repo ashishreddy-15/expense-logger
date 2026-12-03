@@ -19,6 +19,17 @@ Phone: enable *Developer options → USB debugging*, then connect by USB (or `ad
 wireless debugging). Installing over ADB also avoids Android's "restricted settings" block on
 notification access for side-loaded apps.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/today.png" width="200" alt="Today screen">
+  <img src="docs/screenshots/month.png" width="200" alt="Month screen">
+  <img src="docs/screenshots/review.png" width="200" alt="Review screen">
+  <img src="docs/screenshots/settings.png" width="200" alt="Settings screen">
+</p>
+
+Today · Month · Review · Settings (sample data).
+
 ## The app
 
 Kept small on purpose: each screen answers one question without scrolling. Read at the top, act at the bottom: navigation (Today · Month · Settings) and actions sit in the thumb zone, and you can swipe between Today and Month.
