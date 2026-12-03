@@ -256,6 +256,39 @@ class TransactionParserTest {
         )
     }
 
+    @Test fun ignoresAutoPayAlert() {
+        // "will be deducted" used to read as a completed debit ("deducted").
+        assertEquals(
+            IgnoreReason.REMINDER_OR_REQUEST,
+            ignored(
+                "JD-HDFCBK-S",
+                "AutoPay Alert!\nYour HDFC Bank Credit Card 1111 bill\nTotal Amt: Rs.3044\nwill be deducted from your A/C 2222 on 05/DEC/2026. Ignore if paid",
+            ),
+        )
+    }
+
+    @Test fun ignoresOtherFutureWording() {
+        listOf(
+            "Rs 1,200.00 will be auto-debited from A/c XX4455 on 10-12-26 for your SIP.",
+            "Standing instruction of Rs 5,000 scheduled for 07-12-26 from A/c XX4455.",
+            "EMI of INR 4,500 is to be deducted from A/c XX4455 on 05-12-26.",
+        ).forEach { assertEquals(it, IgnoreReason.REMINDER_OR_REQUEST, ignored("AD-AXISBK-S", it)) }
+    }
+
+    @Test fun executedStandingInstructionStillCounts() {
+        val t = txn("AD-AXISBK-S", "Standing instruction executed: Rs 5,000.00 debited from A/c XX4455 on 07-12-26 to RENT ACCOUNT.")
+        assertEquals(TxnKind.DEBIT, t.kind)
+        assertEquals(5000.0, t.amount, 0.001)
+    }
+
+    @Test fun cardBillWithCardNumberBetween() {
+        val t = txn(
+            "JD-HDFCBK-S",
+            "Rs.3044.00 debited from A/c XX2222 on 05-12-26 for HDFC Bank Credit Card XX1111 bill payment. Avl Bal Rs 12,000.00",
+        )
+        assertEquals(TxnKind.CARD_BILL_PAYMENT, t.kind)
+    }
+
     @Test fun ignoresCardDue() {
         assertEquals(
             IgnoreReason.REMINDER_OR_REQUEST,

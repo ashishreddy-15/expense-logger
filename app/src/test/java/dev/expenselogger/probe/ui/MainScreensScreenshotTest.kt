@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -46,10 +48,38 @@ class MainScreensScreenshotTest {
 
     @Test fun monthLight() = shot("main-month-light") { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(), pad, MonthActions()) } }
     @Test fun monthDark() = shot("main-month-dark", dark = true) { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(), pad, MonthActions()) } }
+    @Test fun monthByAccount() = shot("main-month-account-light") {
+        Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state().copy(accountNames = mapOf("1234" to "HDFC Salary", "9012" to "ICICI card")), pad, MonthActions(), byAccount = true) }
+    }
     @Test fun monthNoBudget() = shot("main-month-nobudget-light") { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(budget = null), pad, MonthActions()) } }
 
     @Test fun reviewLight() = shot("main-review-light") { ReviewContent(SampleData.state(), pad, ReviewActions()) }
     @Test fun reviewDark() = shot("main-review-dark", dark = true) { ReviewContent(SampleData.state(), pad, ReviewActions()) }
+    @Test fun notSpendingSheet() = shot("main-not-spending-light") {
+        NotSpendingContent(
+            "HDFC CREDIT CARD",
+            "AutoPay Alert! Your HDFC Bank Credit Card 1111 bill Total Amt: Rs.3044 will be deducted from your A/C 2222 on 05/DEC/2026. Ignore if paid",
+            onPick = { _, _ -> },
+        )
+    }
+    @Test fun notSpendingOwnDark() = shot("main-not-spending-own-dark", dark = true) {
+        NotSpendingContent("ASHA RAO", null, onPick = { _, _ -> }, initial = dev.expenselogger.probe.parser.NotSpendingReason.OWN_MONEY)
+    }
+    @Test fun regretToggle() = shot("main-regret-toggle-light") {
+        androidx.compose.foundation.layout.Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            RegretToggle(false) {}
+            RegretToggle(true) {}
+        }
+    }
+    @Test fun undoBar() = shot("main-undo-light") {
+        Tabbed(Tab.TODAY) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                TodayContent(SampleData.state(), pad, TodayActions())
+                UndoBar("Marked not a payment", {}, {}, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+            }
+        }
+    }
+
     @Test fun reviewDone() {
         val s = SampleData.state()
         val today = s.report!!.today

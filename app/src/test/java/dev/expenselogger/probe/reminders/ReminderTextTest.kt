@@ -72,7 +72,7 @@ class ReminderTextTest {
         val m = message(ReminderKind.DAILY_REVIEW, earlierDecember() + today(), evening, budget = 44_640.0)!!
         assertEquals("Evening check-in", m.title)
         assertEquals(
-            listOf("Today ₹1,240 across 6 payments · ₹380 left for today", "4 to rate: worth it or regret?"),
+            listOf("Today ₹1,240 across 6 payments · ₹380 left for today", "4 to rate: any regrets?"),
             m.lines,
         )
         assertEquals("REVIEW", m.openTab)
@@ -92,7 +92,7 @@ class ReminderTextTest {
 
     @Test fun eveningSingularPaymentAndOneToRate() {
         val m = message(ReminderKind.DAILY_REVIEW, listOf(pay(at(12, 10, 9), 250.0, cat = null)), evening)!!
-        assertEquals(listOf("Today ₹250 across 1 payment", "1 to rate: worth it or regret?"), m.lines)
+        assertEquals(listOf("Today ₹250 across 1 payment", "1 to rate: any regrets?"), m.lines)
     }
 
     @Test fun eveningRefundsDontCountAsPayments() {
@@ -123,7 +123,7 @@ class ReminderTextTest {
     @Test fun eveningStillShownWhenReviewedButNewPaymentsToRate() {
         val m = message(ReminderKind.DAILY_REVIEW, earlierDecember() + today(), evening, reviewed = days(12, 8..10))
         assertNotNull(m)
-        assertEquals("4 to rate: worth it or regret?", m!!.lines[1])
+        assertEquals("4 to rate: any regrets?", m!!.lines[1])
         assertEquals("Keep your 3-day streak going", m.lines[2])
     }
 
@@ -220,7 +220,7 @@ class ReminderTextTest {
             listOf(
                 "This week ₹2,300, ₹1,300 more than a usual week",
                 "Top category this month: 🍽️ Food & dining ₹1,500",
-                "₹1,500 marked not worth it (1 payment)",
+                "₹1,500 regretted (1 payment)",
                 "Needs ₹800 · wants ₹1,500 this month",
                 "3-day review streak, nice work",
             ),
@@ -233,7 +233,7 @@ class ReminderTextTest {
         val ps = history() + pay(at(12, 9), 600.0, cat = "groceries")
         val m = message(ReminderKind.WEEKLY_RECAP, ps, sunday)!!
         assertEquals("This week ₹600, ₹400 less than a usual week", m.lines[0])
-        assertFalse(m.body.contains("not worth it"))
+        assertFalse(m.body.contains("regretted"))
         assertFalse(m.body.contains("streak"))
         assertEquals("Needs ₹600 · wants ₹0 this month", m.lines.last())
     }
@@ -270,7 +270,7 @@ class ReminderTextTest {
             pay(at(12, 8), 200.0, cat = "shopping", worth = false),
         )
         val m = message(ReminderKind.WEEKLY_RECAP, ps, sunday)!!
-        assertTrue(m.lines.contains("₹500 marked not worth it (2 payments)"))
+        assertTrue(m.lines.contains("₹500 regretted (2 payments)"))
     }
 
     @Test fun weeklySkippedWithNoData() {

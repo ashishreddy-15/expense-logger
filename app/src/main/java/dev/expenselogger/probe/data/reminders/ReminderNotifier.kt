@@ -1,5 +1,6 @@
 package dev.expenselogger.probe.data.reminders
 
+import dev.expenselogger.probe.data.privateOnLockScreen
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -24,6 +25,13 @@ object ReminderNotifier {
         ReminderKind.DAILY_REVIEW -> "reminder_daily"
         ReminderKind.MORNING_BRIEF -> "reminder_morning"
         ReminderKind.WEEKLY_RECAP -> "reminder_weekly"
+    }
+
+    /** What a locked phone shows instead of the amounts. */
+    private fun publicTitle(kind: ReminderKind) = when (kind) {
+        ReminderKind.DAILY_REVIEW -> "Daily check-in"
+        ReminderKind.MORNING_BRIEF -> "Morning brief"
+        ReminderKind.WEEKLY_RECAP -> "Weekly recap"
     }
 
     private fun channel(kind: ReminderKind) = when (kind) {
@@ -67,6 +75,7 @@ object ReminderNotifier {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .privateOnLockScreen(ctx, channelId(kind), publicTitle(kind))
             .build()
         @Suppress("MissingPermission")
         NotificationManagerCompat.from(ctx).notify(kind.requestCode, n)

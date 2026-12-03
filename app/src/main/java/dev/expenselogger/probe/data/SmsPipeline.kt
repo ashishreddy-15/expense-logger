@@ -2,6 +2,10 @@ package dev.expenselogger.probe.data
 
 import dev.expenselogger.probe.insights.SpendEvent
 import dev.expenselogger.probe.parser.Analysis
+import dev.expenselogger.probe.parser.Duplicates
+import dev.expenselogger.probe.parser.Fingerprint
+import dev.expenselogger.probe.parser.IgnoreReason
+import dev.expenselogger.probe.parser.MarkReason
 import dev.expenselogger.probe.parser.ParseResult
 import dev.expenselogger.probe.parser.ParserConfig
 import dev.expenselogger.probe.parser.SeenTxn
@@ -26,27 +30,49 @@ object SmsPipeline {
         val selectedSims: Set<Int>,
         val ownTransferIds: Set<Long>,
         val notOwnTransferIds: Set<Long>,
+        /** What you said about single messages ("Not spending", or "Count it"). */
+        val marks: Map<Long, MarkReason> = emptyMap(),
+        /** [Fingerprint]s of messages you said to ignore "and messages like this". */
+        val ignoredFingerprints: Set<String> = emptySet(),
     )
 
-    fun inputs(prefs: Prefs, activeSims: Set<Int>) = Inputs(
+    fun inputs(prefs: Prefs, activeSims: Set<Int>, store: LedgerStore? = null) = Inputs(
         config = ParserConfig(prefs.bankHeaders, prefs.myAccounts, prefs.selfPayees),
         activeSims = activeSims,
         selectedSims = prefs.selectedSims,
         ownTransferIds = prefs.ownTransferIds,
         notOwnTransferIds = prefs.notOwnTransferIds,
+        marks = store?.marks().orEmpty(),
+        ignoredFingerprints = store?.ignorePatterns()?.map { it.fingerprint }?.toSet().orEmpty(),
     )
+
+    /** Your own say about a parsed transaction: marked, or like one you ignored. Null = leave it. */
+    fun userVerdict(id: Long, header: String?, body: String, input: Inputs): IgnoreReason? = when (input.marks[id]) {
+        MarkReason.NOT_PAYMENT -> IgnoreReason.YOU_MARKED_NOT_PAYMENT
+        MarkReason.DUPLICATE -> IgnoreReason.DUPLICATE
+        MarkReason.KEEP -> null
+        null -> IgnoreReason.LIKE_ONE_YOU_IGNORED.takeIf {
+            input.ignoredFingerprints.isNotEmpty() && Fingerprint.of(header, body) in input.ignoredFingerprints
+        }
+    }
 
     fun bucketOf(subId: Int, activeSims: Set<Int>) = if (subId in activeSims) subId else SimRepo.UNKNOWN_SIM
 
     fun process(raw: List<RawSms>, input: Inputs): List<SmsRow> {
-        val parsed = raw.map { sms ->
-            SmsRow(
-                sms,
-                bucketOf(sms.subId, input.activeSims),
-                Senders.classify(sms.address),
-                TransactionParser.parseSms(sms.address, sms.body, input.config),
-            )
+        val firstPass = raw.map { sms ->
+            val sender = Senders.classify(sms.address)
+            val parsed = TransactionParser.parseSms(sms.address, sms.body, input.config)
+            val verdict = if (parsed is ParseResult.Transaction) userVerdict(sms.id, sender.header, sms.body, input) else null
+            SmsRow(sms, bucketOf(sms.subId, input.activeSims), sender, verdict?.let { ParseResult.Ignored(it) } ?: parsed)
         }
+        // Repeats of the same payment, across all SIMs. "Count it" (KEEP) opts a message out.
+        val dups = Duplicates.find(
+            firstPass.mapNotNull { r ->
+                val t = r.result as? ParseResult.Transaction ?: return@mapNotNull null
+                if (input.marks[r.sms.id] == MarkReason.KEEP) null else Duplicates.Item(r.sms.id, r.sms.timeMillis, r.sms.body, t)
+            },
+        )
+        val parsed = firstPass.map { r -> if (r.sms.id in dups) r.copy(result = ParseResult.Ignored(IgnoreReason.DUPLICATE)) else r }
         // Pair across ALL SIMs: the credit side often arrives on the other SIM.
         val paired = Analysis.pairedSelfTransfers(
             parsed.mapNotNull { r -> (r.result as? ParseResult.Transaction)?.let { SeenTxn(r.sms.id, r.sms.timeMillis, "sms", it) } },

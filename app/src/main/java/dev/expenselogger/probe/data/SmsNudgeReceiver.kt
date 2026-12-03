@@ -20,6 +20,7 @@ import dev.expenselogger.probe.insights.PaceStatus
 import dev.expenselogger.probe.insights.SpendEvent
 import dev.expenselogger.probe.ledger.Ledger
 import dev.expenselogger.probe.parser.ParseResult
+import dev.expenselogger.probe.parser.Senders
 import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.parser.TxnKind
 import dev.expenselogger.probe.util.hours
@@ -60,14 +61,23 @@ object Nudger {
     fun handle(ctx: Context, address: String?, body: String, now: Long, subId: Int) {
         val prefs = Prefs(ctx)
         val active = SimRepo.activeSims(ctx).map { it.subId }.toSet()
-        val input = SmsPipeline.inputs(prefs, active)
+        val input = SmsPipeline.inputs(prefs, active, LedgerStore.get(ctx))
         if (input.selectedSims.isNotEmpty() && SmsPipeline.bucketOf(subId, active) !in input.selectedSims) return
 
         val txn = TransactionParser.parseSms(address, body, input.config) as? ParseResult.Transaction ?: return
         if (txn.kind != TxnKind.DEBIT) return
+        // "Ignore messages like this" (e.g. AutoPay alerts) also silences the alert. A new SMS has no
+        // inbox id yet, so only the message shape can match here.
+        if (SmsPipeline.userVerdict(-1, Senders.classify(address).header, body, input) != null) return
 
         // Same numbers as the app: ledger snapshot (SMS + cash, categories, payee rules).
         val snap = LedgerRepository.load(ctx, days = 70, nowMillis = now)
+        // Another message already reported this payment (same reference and amount): no second alert.
+        val reportedBefore = txn.reference != null && snap.rows.any { r ->
+            val t = r.result as? ParseResult.Transaction
+            t != null && r.sms.body != body && t.reference == txn.reference && t.amount == txn.amount && t.outflow
+        }
+        if (reportedBefore) return
         // The messaging app may not have saved this SMS yet: count it unless it's already there.
         val alreadySaved = snap.rows.any { it.sms.body == body && abs(it.sms.timeMillis - now) < 5 * 60_000 }
         val extra = if (alreadySaved) emptyList() else listOf(SpendEvent(now, txn.amount, txn.counterparty))
@@ -117,6 +127,7 @@ object Nudger {
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .privateOnLockScreen(ctx, CHANNEL, "New payment")
             .build()
         @Suppress("MissingPermission")
         NotificationManagerCompat.from(ctx).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), n)

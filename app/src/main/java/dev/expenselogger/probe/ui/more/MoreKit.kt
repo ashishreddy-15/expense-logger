@@ -1,8 +1,10 @@
 package dev.expenselogger.probe.ui.more
 
-import androidx.compose.foundation.Canvas
+import dev.expenselogger.probe.ui.statusColor
+import dev.expenselogger.probe.ui.GhostButton
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,56 +19,73 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.ui.AppCard
+import dev.expenselogger.probe.ui.BtnContent
+import dev.expenselogger.probe.ui.BtnSize
+import dev.expenselogger.probe.ui.btnPadding
 import dev.expenselogger.probe.ui.C
+import dev.expenselogger.probe.ui.Choice
+import dev.expenselogger.probe.ui.ConnectedChoice
+import dev.expenselogger.probe.ui.Dimens
 import dev.expenselogger.probe.ui.Hairline
+import dev.expenselogger.probe.ui.PrimaryButton
+import dev.expenselogger.probe.ui.SectionTitle
 import dev.expenselogger.probe.ui.PageHeader
 import dev.expenselogger.probe.ui.StatusLevel
 import dev.expenselogger.probe.ui.StatusMark
 import dev.expenselogger.probe.ui.Tnum
+import dev.expenselogger.probe.ui.statusSoft
 
 // =====================================================================================
-// Settings building blocks, Linear-style: hairline cards of plain text rows, values in
-// secondary ink, thin chevrons, colour only for status and the one accent action.
+// Settings building blocks: grouped bordered cards of rows, leading
+// icons on top-level rows, chevrons on navigation rows, switches / checkboxes for
+// choices, real buttons for every action. Group headers use SectionTitle.
 // =====================================================================================
 
 /** List padding: the caller's insets plus 16dp gutters. */
 @Composable
-fun pagePadding(pad: PaddingValues): PaddingValues {
+fun pagePadding(pad: PaddingValues, bottom: Dp = 32.dp): PaddingValues {
     val dir = LocalLayoutDirection.current
     return PaddingValues(
-        start = pad.calculateStartPadding(dir) + 16.dp,
-        end = pad.calculateEndPadding(dir) + 16.dp,
-        top = pad.calculateTopPadding() + 4.dp,
-        bottom = pad.calculateBottomPadding() + 32.dp,
+        start = pad.calculateStartPadding(dir) + Dimens.Gutter,
+        end = pad.calculateEndPadding(dir) + Dimens.Gutter,
+        top = pad.calculateTopPadding() + 16.dp,
+        bottom = pad.calculateBottomPadding() + bottom,
     )
 }
 
@@ -81,57 +100,112 @@ fun SettingsPage(
     onBack: (() -> Unit)?,
     intro: String? = null,
     trailing: @Composable () -> Unit = {},
+    bottomPadding: Dp = 32.dp,
+    bottomBar: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(C.background)) {
         PageHeader(title, onBack, trailing)
-        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = pagePadding(pad)) {
+        val listPad = pagePadding(pad, if (bottomBar != null) 16.dp else bottomPadding)
+        val listPadding = if (bottomBar != null) PaddingValues(
+            start = listPad.calculateStartPadding(LocalLayoutDirection.current), end = listPad.calculateEndPadding(LocalLayoutDirection.current),
+            top = listPad.calculateTopPadding(), bottom = 16.dp,
+        ) else listPad
+        LazyColumn(
+            if (bottomBar != null) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxSize().imePadding(),
+            contentPadding = listPadding,
+        ) {
             if (intro != null) item {
                 Text(
                     intro, style = MaterialTheme.typography.bodyMedium, color = C.ink2,
-                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(start = TextInset, end = TextInset, top = 4.dp, bottom = 12.dp),
                 )
             }
             content()
         }
+        if (bottomBar != null) {
+            Box(
+                Modifier.fillMaxWidth().imePadding().padding(
+                    start = pad.calculateStartPadding(LocalLayoutDirection.current) + Dimens.Gutter,
+                    end = pad.calculateEndPadding(LocalLayoutDirection.current) + Dimens.Gutter,
+                    top = 8.dp, bottom = pad.calculateBottomPadding() + 8.dp,
+                ),
+            ) { bottomBar() }
+        }
     }
 }
 
-/** Thin right-pointing chevron for navigation rows. */
-@Composable
-fun Chevron(color: Color = C.ink3) {
-    Canvas(Modifier.size(14.dp)) {
-        val w = 1.5.dp.toPx()
-        drawLine(color, Offset(size.width * 0.36f, size.height * 0.18f), Offset(size.width * 0.68f, size.height * 0.5f), w, StrokeCap.Round)
-        drawLine(color, Offset(size.width * 0.68f, size.height * 0.5f), Offset(size.width * 0.36f, size.height * 0.82f), w, StrokeCap.Round)
-    }
-}
+/** Text inside a card starts at gutter + 16dp card padding; intro, group labels and hints line up with it. */
+private val TextInset = 16.dp
 
-/** Small secondary-ink label above a group. */
+/**
+ * The one save pattern: a full-width Save button pinned at the bottom of the page (see
+ * [SettingsPage] `bottomBar`). Enabled only with unsaved changes; reads "Saved" when none.
+ */
 @Composable
-fun GroupLabel(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.labelMedium, color = C.ink2,
-        modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp),
+fun SaveBar(changed: Boolean, enabled: Boolean = true, label: String = "Save", onSave: () -> Unit) {
+    PrimaryButton(
+        if (changed) label else "Saved", Modifier.fillMaxWidth(), enabled = changed && enabled, icon = Icons.Filled.Check, onClick = onSave,
     )
 }
 
-/** Vertical gap between two groups that have no label. */
+/** Navigation chevron (mirrors in right-to-left layouts). */
 @Composable
-fun GroupGap() = Spacer(Modifier.height(20.dp))
+fun Chevron() {
+    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.ink2)
+}
 
-/** A hairline card of rows: no inner padding, rows bring their own, dividers between. */
+/** Group header: the shared [SectionTitle] (small uppercase label). */
+@Composable
+fun GroupLabel(text: String) {
+    SectionTitle(text, Modifier.padding(start = TextInset, top = 24.dp, bottom = 8.dp))
+}
+
+/** A rounded card of rows: no inner padding, rows bring their own, dividers between. */
 @Composable
 fun RowsCard(content: @Composable ColumnScope.() -> Unit) {
     AppCard(padding = 0.dp) { Column(content = content) }
 }
 
 @Composable
-fun RowDivider() = Hairline(Modifier.padding(start = 16.dp))
+fun RowDivider() = Hairline(Modifier.padding(horizontal = 16.dp))
+
 
 /**
- * Navigation row: title, current [value] in secondary ink (or a [status] mark), chevron.
- * 56dp+ tall; the whole row is the touch target.
+ * List row (about 64dp with two lines; Settings home still fits without scrolling): leading,
+ * headline (bodyLarge), optional supporting text (bodyMedium, ink2), trailing. A [ListItem] look-alike.
+ */
+@Composable
+fun RowItem(
+    headlineContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    supportingContent: (@Composable () -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (leadingContent != null) {
+            CompositionLocalProvider(LocalContentColor provides C.ink2) { leadingContent() }
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            ProvideTextStyle(MaterialTheme.typography.bodyLarge) { headlineContent() }
+            if (supportingContent != null) {
+                CompositionLocalProvider(LocalContentColor provides C.ink2) {
+                    ProvideTextStyle(MaterialTheme.typography.bodyMedium) { supportingContent() }
+                }
+            }
+        }
+        if (trailingContent != null) {
+            Spacer(Modifier.width(12.dp))
+            CompositionLocalProvider(LocalContentColor provides C.ink2) { trailingContent() }
+        }
+    }
+}
+
+/**
+ * Navigation row (a [RowItem]): optional leading [icon], title, summary or a [status] mark,
+ * chevron. The whole row is the touch target.
  */
 @Composable
 fun SettingsRow(
@@ -140,68 +214,48 @@ fun SettingsRow(
     onClick: (() -> Unit)?,
     status: Pair<StatusLevel, String>? = null,
     dimmed: Boolean = false,
+    icon: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = if (dimmed) C.ink2 else C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (status != null) StatusMark(status.first, status.second)
-        }
-        Spacer(Modifier.width(12.dp))
-        if (trailing != null) trailing() else if (onClick != null) Chevron()
-    }
+    RowItem(
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        leadingContent = icon?.let { { Icon(it, null) } },
+        headlineContent = {
+            Text(title, color = if (dimmed) C.ink2 else C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = when {
+            status != null -> ({ StatusMark(status.first, status.second) })
+            value != null -> ({ Text(value, style = MaterialTheme.typography.bodyMedium.merge(Tnum), maxLines = 2, overflow = TextOverflow.Ellipsis) })
+            else -> null
+        },
+        trailingContent = trailing ?: if (onClick != null) ({ Chevron() }) else null,
+    )
 }
 
 /** Title (+ optional one-line body) and a switch. The whole row toggles. */
 @Composable
-fun SwitchRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clickable(enabled = enabled, role = Role.Switch) { onChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = C.ink)
-            if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, color = C.ink2)
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = switchColors())
-    }
+fun SwitchRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, icon: ImageVector? = null) {
+    RowItem(
+        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        leadingContent = icon?.let { { Icon(it, null) } },
+        headlineContent = { Text(title, color = C.ink) },
+        supportingContent = body?.let { { Text(it) } },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+    )
 }
-
-@Composable
-fun switchColors() = SwitchDefaults.colors(
-    checkedTrackColor = C.primary, checkedThumbColor = C.onPrimary, checkedBorderColor = C.primary,
-    uncheckedTrackColor = C.surface2, uncheckedBorderColor = C.ink3, uncheckedThumbColor = C.ink3,
-)
 
 /** Row with a checkbox on the left; the whole row toggles. */
 @Composable
 fun CheckRow(title: String, body: String?, checked: Boolean, onToggle: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Checkbox, onClick = onToggle)
-            .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = checked, onCheckedChange = null, modifier = Modifier.size(48.dp),
-            colors = CheckboxDefaults.colors(checkedColor = C.primary, uncheckedColor = C.ink3, checkmarkColor = C.onPrimary),
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (body != null) Text(body, style = MaterialTheme.typography.bodySmall, color = C.ink2)
-        }
-    }
+    RowItem(
+        modifier = Modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() }),
+        leadingContent = { Checkbox(checked = checked, onCheckedChange = null) },
+        headlineContent = { Text(title, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = body?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
+    )
 }
 
-/** Needs-attention box: hairline card, status mark, one short line, an optional action. */
+/** Needs-attention banner: tonal container, status icon, text and a real button. */
 @Composable
 fun Callout(
     title: String,
@@ -211,50 +265,65 @@ fun Callout(
     onAction: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    AppCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                StatusMark(level, title, strong = true)
-                if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.padding(start = 15.dp))
-            }
-            if (action != null) {
-                Spacer(Modifier.width(12.dp))
-                AccentButton(action, onAction)
+    val icon = when (level) {
+        StatusLevel.GOOD -> Icons.Outlined.CheckCircle
+        StatusLevel.WARNING -> Icons.Outlined.WarningAmber
+        StatusLevel.CRITICAL -> Icons.Outlined.ErrorOutline
+    }
+    val tint = when (level) {
+        StatusLevel.GOOD -> C.goodText
+        StatusLevel.WARNING -> C.warningText
+        StatusLevel.CRITICAL -> C.criticalText
+    }
+    val shape = MaterialTheme.shapes.large
+    Surface(modifier.fillMaxWidth(), shape = shape, color = statusSoft(level), contentColor = C.ink, border = BorderStroke(1.dp, statusColor(level).copy(alpha = 0.35f))) {
+        Row(Modifier.padding(start = 16.dp, top = 14.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+            Icon(icon, null, Modifier.padding(top = 2.dp), tint = tint)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)
+                if (action != null) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                        AccentButton(action, onAction)
+                    }
+                }
             }
         }
     }
 }
 
-/** Compact accent button (48dp touch target) for inline actions. */
+/** Compact indigo button for the one main inline action. */
 @Composable
-fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = MaterialTheme.shapes.medium
-    Box(
-        modifier.heightIn(min = 44.dp).clip(shape).background(C.primary).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = MaterialTheme.typography.labelLarge, color = C.onPrimary) }
+fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    Button(
+        onClick = onClick, shape = MaterialTheme.shapes.medium, contentPadding = btnPadding(BtnSize.SMALL, icon != null),
+        colors = ButtonDefaults.buttonColors(containerColor = C.accent, contentColor = C.onAccent),
+        modifier = modifier.heightIn(min = BtnSize.SMALL.height),
+    ) { BtnContent(text, icon, BtnSize.SMALL) }
 }
 
-/** Compact outlined button for inline secondary actions. */
+/** Compact grey button for inline secondary actions; [destructive] makes it red. */
 @Composable
-fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, ink: Color = C.ink, enabled: Boolean = true) {
-    val shape = MaterialTheme.shapes.medium
-    Box(
-        modifier.heightIn(min = 44.dp).clip(shape).border(1.dp, C.line, shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) ink else C.ink3) }
+fun TonalAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+) {
+    GhostButton(text, modifier, icon = icon, size = BtnSize.SMALL, enabled = enabled, destructive = destructive, onClick = onClick)
 }
 
-/** One line of help under a card. */
+/** One line of help under a card (not interactive). */
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = C.ink2, modifier = modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
+    Text(text, style = MaterialTheme.typography.bodySmall, color = C.ink2, modifier = modifier.padding(start = TextInset, end = TextInset, top = 8.dp))
 }
 
 /**
- * Labelled text field: label above, hairline outline, optional hint below.
+ * M3 outlined text field with a floating label and optional supporting text.
  * [numeric] filters to digits and '.', [prefix] shows e.g. "₹".
  */
 @Composable
@@ -269,52 +338,26 @@ fun Field(
     isError: Boolean = false,
     singleLine: Boolean = true,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = C.ink2)
-        OutlinedTextField(
-            value = value,
-            onValueChange = { v -> onChange(if (numeric) v.filter { it.isDigit() || it == '.' } else v) },
-            prefix = prefix?.let { { Text("$it ", color = C.ink2) } },
-            placeholder = placeholder?.let { { Text(it, color = C.ink3) } },
-            isError = isError,
-            singleLine = singleLine,
-            minLines = if (singleLine) 1 else 2,
-            keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
-            shape = MaterialTheme.shapes.medium,
-            textStyle = MaterialTheme.typography.bodyLarge.merge(Tnum),
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = C.line, focusedBorderColor = C.primary,
-                unfocusedContainerColor = C.surface, focusedContainerColor = C.surface,
-                focusedTextColor = C.ink, unfocusedTextColor = C.ink, cursorColor = C.primary,
-                errorBorderColor = C.critical,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = if (isError) C.criticalText else C.ink2)
-    }
+    OutlinedTextField(
+        value = value,
+        onValueChange = { v -> onChange(if (numeric) v.filter { it.isDigit() || it == '.' } else v) },
+        label = { Text(label) },
+        prefix = prefix?.let { { Text(it) } },
+        placeholder = placeholder?.let { { Text(it) } },
+        supportingText = hint?.let { { Text(it) } },
+        isError = isError,
+        singleLine = singleLine,
+        minLines = if (singleLine) 1 else 2,
+        keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
+        textStyle = MaterialTheme.typography.bodyLarge.merge(Tnum),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
-/** Equal-width segmented choice in a hairline frame. Selected segment = soft fill, ink text. */
+/** Single choice: a segmented control. */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
-    val outer = MaterialTheme.shapes.medium
-    val inner = MaterialTheme.shapes.small
-    Row(
-        Modifier.fillMaxWidth().clip(outer).border(1.dp, C.line, outer).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        options.forEach { (value, label) ->
-            val sel = value == selected
-            Box(
-                Modifier.weight(1f).height(42.dp).clip(inner)
-                    .then(if (sel) Modifier.background(C.surface2).border(1.dp, C.line, inner) else Modifier)
-                    .clickable(role = Role.RadioButton) { onSelect(value) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) C.ink else C.ink2, maxLines = 1)
-            }
-        }
-    }
+    ConnectedChoice(options.map { (v, l) -> Choice(v, l) }, selected, onSelect)
 }
 
 /** 1 -> "1st", 22 -> "22nd". */

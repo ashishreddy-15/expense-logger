@@ -32,32 +32,36 @@ Today · Month · Review · Settings (sample data).
 
 ## The app
 
-Kept small on purpose: each screen answers one question without scrolling. Read at the top, act at the bottom: navigation (Today · Month · Settings) and actions sit in the thumb zone, and you can swipe between Today and Month.
+Kept small on purpose: each screen answers one question without scrolling. The look is Linear-style, in light and dark, built so each screen reads at first glance: a header says where you are with a status pill (On track / Close to limit / Spending too fast), every block has a small uppercase label and sits in a bordered card, side numbers are labelled tiles (TOMORROW, STREAK, TO REVIEW), and status is a coloured pill. Indigo always means "you can tap this"; green / amber / red always mean status; every category has its own colour. The font is Inter (bundled, SIL Open Font License: docs/licenses/Inter-OFL.txt). Anything you can tap looks like a button, indigo text, or a row with a chevron or switch. Read at the top, act at the bottom: navigation (Today · Month · Settings) and actions sit in the thumb zone, and you can swipe between Today and Month.
 
 - **Today**: what's left to spend today, and what today's spending does to tomorrow's limit. Today's payments. A bottom dock holds the day's one action, **Review today**, plus **+ Cash** for spends with no SMS.
-- **Month**: where you'll land at this pace, what you marked "not worth it", and where the money went (top categories, optional limits).
-- **Review** (from Today or the evening notification): one payment per screen, "Regret" or "Worth it". Category is optional and filled in automatically for payees you've sorted before.
-- **Settings** (bottom bar): budget, categories, reminders, payment alerts, accounts & SIMs, permissions, data & diagnostics (SMS log, senders, notification log, CSV export), privacy.
+- **Month**: where you'll land at this pace, what you regretted, and where the money went (top categories, optional limits).
+- **Review** (from Today or the evening notification): one payment per screen: tap **Regret**, or **Next** if it was fine (no question to answer). In the payment sheet, regret is a single on/off button. Necessities (payments in a Need category: rent, bills, groceries, health, transport, education) are never asked about. Category is optional and filled in automatically for payees you've sorted before.
+- **Not spending**: tap any SMS payment (or use the option in Review) → **Not spending…**, then pick *Not a real payment* (spam, reminder, autopay alert; optionally ignore messages like this from now on), *Duplicate*, or *Moving my own money* (own transfer or card bill; optionally always for that payee). An **Undo** bar appears for a few seconds. Everything not counted, and the way back ("Count it", "Stop"), is in **Settings → Own transfers & ignored**. The payment sheet can also show the original SMS.
+- **Accounts & cards** (top of Settings; tinted with a count when something needs you): names for your accounts ("HDFC Salary"; "ICICI card" is suggested from the SMS), shown instead of "··1234" in Review. A debit card spends from an account but SMS print the card number: link the two so they count as one. The app suggests the link when the card's balance follows on from the account's (credit cards state a limit, so they never match), and the balance check treats them as one series. Accounts that SMS mention but you haven't listed are offered too (**Add**, **Not mine**).
+- **Spending per account**: Month → Where it went → **Account** (instead of Category): each account, No account in SMS (often UPI) and Cash; tap one for its payments.
+- **Settings** (bottom bar), grouped by what you want to do: **Budget** (budget, categories, notifications); **What counts as spending** (own transfers & ignored, bank senders); **Messages** (scan period, message log with CSV export, and About & privacy with permissions and the notification log under Diagnostics). **Edit** on the Today card jumps straight to your budget and back.
 
 Notifications (optional, in Settings):
 
 - **After every payment**: "₹349 at Swiggy · ₹380 left for today · Tomorrow's limit drops to ₹891".
-- **Evening check-in** (default 9 PM): "Today ₹1,240 across 6 payments · 4 to rate: worth it or regret?".
+- **Evening check-in** (default 9 PM): "Today ₹1,240 across 6 payments · 4 to rate: any regrets?".
 - **Weekly recap** (Sunday): this week vs a usual week, top category, regrets.
 
 Screenshot tests (`*ScreenshotTest`) render every screen with synthetic data to `app/build/screenshots/`.
 
 ## Using it
 
-1. **Settings**: set a monthly budget (and the day your budget month starts, e.g. salary day). Allow SMS and SIM access. Optionally turn on notification access and the battery
-   exemption. Tick SIMs (none ticked = all), enter the last 4 digits of your accounts and cards,
-   pick how far back to scan, then press **Scan**.
-2. **Settings → Data & diagnostics → Senders**: tick any of your bank or card senders that are missing (the most transaction-like
+1. **Settings → Budget**: set a monthly budget (and the day your budget month starts, e.g. salary day). Allow SMS access when asked.
+   **Accounts & cards**: add your accounts and cards (or let the app find them in your SMS) and tick SIMs (none ticked = all).
+   **Scan period**: pick how far back to read (days of messages), then press **Scan now**.
+2. **Settings → Bank senders**: tick any of your bank or card senders that are missing (the most transaction-like
    senders are listed first). Anything ending in `-P` is promotional and always ignored.
-3. **… → SMS log**: totals, why messages were ignored, and the **balance check**. A red gap means money
+3. **Settings → Own transfers & ignored**: add your own names and UPI IDs so money moving between your accounts isn't counted.
+4. **Settings → Message log**: totals, why messages were ignored, and the **balance check**. A red gap means money
    left an account with no SMS explaining it.
-4. **… → Notification log**: leave it running about 2 weeks. *Only in notifications* is what notifications add on top of SMS.
-5. **Export CSV** (Data & diagnostics) saves two files to Downloads. Compare them with your bank statement and mark:
+5. **Settings → About & privacy → Diagnostics → Notification log**: leave it running about 2 weeks. *Only in notifications* is what notifications add on top of SMS. Optionally turn on notification access and the battery exemption under **Permissions** there.
+6. **Export CSV** (top of the Message log) saves two files to Downloads. Compare them with your bank statement and mark:
    - missed: in the statement, not in the app
    - false: in the app, not a real spend
    - wrong: wrong amount or wrong type
@@ -65,9 +69,11 @@ Screenshot tests (`*ScreenshotTest`) render every screen with synthetic data to 
 ## How the filter works
 
 1. **Sender**: drop phone numbers, short codes and `-P` (promotional) headers. Keep only senders on the bank list.
-2. **Content**: drop OTPs, "will be debited" / due / payment-request notices, failed or declined payments, and offers.
+2. **Content**: drop OTPs, future-tense notices ("will be debited / deducted", AutoPay alerts, "ignore if paid"), dues, payment requests, failed or declined payments, and offers.
 3. **Parse**: amount (ignoring balance and limit figures), debit or credit, account, counterparty, balance, reference.
 4. **Classify**: spend, received, refund. Card-bill payments and transfers between your own accounts are **not** counted as spending.
+5. **Your say**: messages you marked as not spending, and messages shaped like one you said to ignore (same sender and wording, numbers aside), are skipped.
+6. **Duplicates**: a second message with the same reference number and amount, or the same text again within 3 minutes, is skipped. Equal amounts alone are not treated as duplicates.
 
 ## Code map
 

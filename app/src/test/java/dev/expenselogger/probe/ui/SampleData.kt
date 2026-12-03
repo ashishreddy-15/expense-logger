@@ -26,7 +26,11 @@ object SampleData {
         val rnd = Random(7)
         val sms = mutableListOf<SmsSpend>()
         var id = 1L
-        fun add(t: LocalDateTime, amount: Double, payee: String?) { sms += SmsSpend(id++, at(t), amount, payee, "1234") }
+        // Shopping goes on the card (9012), payments with no payee name no account (UPI), the rest on 1234.
+        fun add(t: LocalDateTime, amount: Double, payee: String?) {
+            val acct = when (payee) { "AMAZON PAY INDIA", "MYNTRA" -> "9012"; null -> null; else -> "1234" }
+            sms += SmsSpend(id++, at(t), amount, payee, acct)
+        }
         var day = now.toLocalDate().minusDays(75)
         while (!day.isAfter(now.toLocalDate())) {
             val weekend = day.dayOfWeek.value >= 6
@@ -54,7 +58,10 @@ object SampleData {
             "sms:${s.smsId}" to Assignment("sms:${s.smsId}", "shopping", if (i % 3 == 0) false else null, null)
         }.toMap() + sms.filter { it.payee == "SWIGGY" }.takeLast(6).mapIndexed { i, s ->
             "sms:${s.smsId}" to Assignment("sms:${s.smsId}", null, i % 2 == 0, null)
-        }.toMap()
+        }.toMap() + sms.filter { it.payee == "UBER INDIA" }.takeLast(1).associate { s ->
+            // A third regretted payee, so Month's "See all" link shows.
+            "sms:${s.smsId}" to Assignment("sms:${s.smsId}", null, false, null)
+        }
         val cash = listOf(CashExpense(1, at(now.minusHours(7)), 60.0, "Auto rickshaw", null))
 
         val cats = Categories.DEFAULTS.map { if (it.id == "food") it.copy(monthlyLimit = 6_000.0) else it }

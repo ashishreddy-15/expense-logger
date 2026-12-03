@@ -1,9 +1,8 @@
 package dev.expenselogger.probe.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,25 +21,37 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.expenselogger.probe.ui.more.MorePage
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Destinations. Notifications deep-link with Intent extra [EXTRA_OPEN] = enum name, so the
@@ -93,122 +104,130 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
         }
     }
 
-    Box(Modifier.fillMaxSize().background(C.background)) {
-        if (tab == Tab.REVIEW) {
+    // Settings page to open when the Settings tab is entered (Budget when the Today hero is tapped).
+    var moreStart by remember { mutableStateOf(MorePage.HOME) }
+    val goTab: (Tab) -> Unit = { t -> if (t == Tab.MORE) moreStart = MorePage.HOME; onTab(t) }
+    val editBudget = { moreStart = MorePage.BUDGET; onTab(Tab.MORE) }
+
+    val slide = sharedAxisX()
+    val fade = fadeThrough()
+    // Review is a step deeper than the tabs: it slides in from the right and back out.
+    AnimatedContent(
+        targetState = tab == Tab.REVIEW,
+        transitionSpec = { slide(targetState) },
+        modifier = Modifier.fillMaxSize().background(C.background),
+        label = "review",
+    ) { inReview ->
+      Box(Modifier.fillMaxSize().background(C.background)) {
+        if (inReview) {
             BackHandler { onTab(Tab.TODAY) }
             Box(Modifier.align(Alignment.TopCenter).widthIn(max = MAX_CONTENT_WIDTH).statusBarsPadding().navigationBarsPadding()) {
                 ReviewScreen(s, vm, PaddingValues(0.dp), onTab)
+                // Under the header, so it never covers the Regret / No regret buttons.
+                UndoBar(s.undoLabel, vm::undoLast, vm::dismissUndo, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
             }
         } else {
             // Phones use the full width; tablets, foldables and landscape get a readable centred column.
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = MAX_CONTENT_WIDTH).fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.weight(1f)) {
-                    if (tab == Tab.MORE) {
-                        BackHandler { onTab(Tab.TODAY) }
-                        MoreScreen(s, vm, PaddingValues(0.dp), perms, onClose = { onTab(Tab.TODAY) })
-                    } else {
-                        if (tab == Tab.INSIGHTS) BackHandler { onTab(Tab.TODAY) }
-                        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-                            if (page == 0) TodayScreen(s, vm, PaddingValues(0.dp), onTab, perms)
-                            else MonthScreen(s, vm, PaddingValues(0.dp), onTab)
+                    // Settings vs Today/Month: a quick fade-through (Today <-> Month keeps its swipe).
+                    AnimatedContent(
+                        targetState = tab == Tab.MORE,
+                        transitionSpec = { fade },
+                        modifier = Modifier.fillMaxSize(),
+                        label = "tabs",
+                    ) { inSettings ->
+                        if (inSettings) {
+                            BackHandler { onTab(Tab.TODAY) }
+                            MoreScreen(s, vm, PaddingValues(0.dp), perms, onClose = { onTab(Tab.TODAY) }, initialPage = moreStart)
+                        } else {
+                            if (tab == Tab.INSIGHTS) BackHandler { onTab(Tab.TODAY) }
+                            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+                                if (page == 0) TodayScreen(s, vm, PaddingValues(0.dp), goTab, perms, onEditBudget = editBudget)
+                                else MonthScreen(s, vm, PaddingValues(0.dp), onTab)
+                            }
                         }
                     }
+                    UndoBar(s.undoLabel, vm::undoLast, vm::dismissUndo, Modifier.align(Alignment.BottomCenter))
                 }
-                BottomBar(tab, onTab)
+                BottomBar(tab, goTab)
             }
         }
+      }
     }
 }
 
-/** Today · Month · Settings, in the thumb zone. Active item in ink, others muted. */
+/**
+ * Today · Month · Settings, in the thumb zone: a surface bar with a hairline on top; the
+ * active tab is ink with a filled icon and an indigo line above it, the others grey.
+ */
 @Composable
 fun BottomBar(tab: Tab, onTab: (Tab) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(C.background).navigationBarsPadding()) {
+    Column(Modifier.fillMaxWidth().background(C.surface)) {
         Hairline()
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp)) {
             listOf(Tab.TODAY, Tab.INSIGHTS, Tab.MORE).forEach { t ->
                 val selected = t == tab
-                val ink = if (selected) C.ink else C.ink3
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.medium).clickable { onTab(t) }
-                        .semantics { contentDescription = t.label },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                Box(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .selectable(selected = selected, role = Role.Tab) { onTab(t) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    when (t) {
-                        Tab.TODAY -> TodayIcon(ink, selected)
-                        Tab.INSIGHTS -> MonthIcon(ink)
-                        else -> GearIcon(ink = ink)
+                    if (selected) Box(Modifier.align(Alignment.TopCenter).width(28.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(C.accent))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(
+                            when (t) {
+                                Tab.TODAY -> if (selected) Icons.Filled.Today else Icons.Outlined.Today
+                                Tab.INSIGHTS -> if (selected) Icons.Filled.BarChart else Icons.Outlined.BarChart
+                                else -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
+                            },
+                            contentDescription = null,
+                            tint = if (selected) C.ink else C.ink3,
+                        )
+                        Text(
+                            t.label, style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) C.ink else C.ink3,
+                        )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(t.label, style = MaterialTheme.typography.labelSmall, color = ink)
                 }
             }
         }
     }
 }
 
+/**
+ * Top of Today, Month and Settings: "■ Expenses / Today" says where you are, [status] (a
+ * StatusPill) says how you're doing. Hairline below, like every block.
+ */
 @Composable
-private fun TodayIcon(ink: Color, filled: Boolean) {
-    Canvas(Modifier.size(20.dp)) {
-        drawCircle(ink, radius = size.minDimension * 0.42f, style = Stroke(1.6.dp.toPx()))
-        drawCircle(ink, radius = size.minDimension * if (filled) 0.2f else 0.12f)
-    }
-}
-
-@Composable
-private fun MonthIcon(ink: Color) {
-    Canvas(Modifier.size(20.dp)) {
-        val sw = 2.dp.toPx()
-        val base = size.height * 0.9f
-        listOf(0.2f to 0.45f, 0.5f to 0.8f, 0.8f to 0.6f).forEach { (x, h) ->
-            drawLine(ink, Offset(size.width * x, base), Offset(size.width * x, base - size.height * h * 0.85f), sw, StrokeCap.Round)
+fun ScreenHeader(screen: String, status: (@Composable () -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = Dimens.Gutter),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(C.accent))
+            Spacer(Modifier.width(8.dp))
+            Text("Expenses", style = MaterialTheme.typography.titleSmall, color = C.ink)
+            Text("  /  ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Normal, color = C.ink3)
+            Text(screen, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = C.ink2, modifier = Modifier.weight(1f))
+            status?.invoke()
         }
+        Hairline()
     }
 }
 
-/** Minimal line gear (no icon library in the project). */
-@Composable
-fun GearIcon(modifier: Modifier = Modifier, ink: Color = C.ink2) {
-    Canvas(modifier.size(20.dp)) {
-        val c = Offset(size.width / 2, size.height / 2)
-        val sw = 1.6.dp.toPx()
-        drawCircle(ink, radius = size.minDimension * 0.30f, center = c, style = Stroke(sw))
-        drawCircle(ink, radius = size.minDimension * 0.11f, center = c, style = Stroke(sw))
-        repeat(8) { i ->
-            val a = Math.toRadians(i * 45.0)
-            val r1 = size.minDimension * 0.34f
-            val r2 = size.minDimension * 0.47f
-            drawLine(
-                ink,
-                Offset(c.x + (r1 * cos(a)).toFloat(), c.y + (r1 * sin(a)).toFloat()),
-                Offset(c.x + (r2 * cos(a)).toFloat(), c.y + (r2 * sin(a)).toFloat()),
-                strokeWidth = sw * 1.6f, cap = StrokeCap.Round,
-            )
-        }
-    }
-}
-
-/** Header for pages: optional back chevron + title + optional trailing action. */
+/** Header for Settings pages: back arrow + title (+ trailing actions); without [onBack] it is the [ScreenHeader]. */
 @Composable
 fun PageHeader(title: String, onBack: (() -> Unit)?, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack == null) {
-            Spacer(Modifier.width(16.dp))
-        } else {
-            Box(
-                Modifier.size(48.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onBack).semantics { contentDescription = "Back" },
-                contentAlignment = Alignment.Center,
-            ) {
-                val ink = C.ink
-                Canvas(Modifier.size(16.dp)) {
-                    val sw = 1.8.dp.toPx()
-                    drawLine(ink, Offset(size.width * 0.65f, size.height * 0.15f), Offset(size.width * 0.3f, size.height * 0.5f), sw, StrokeCap.Round)
-                    drawLine(ink, Offset(size.width * 0.3f, size.height * 0.5f), Offset(size.width * 0.65f, size.height * 0.85f), sw, StrokeCap.Round)
-                }
-            }
+    if (onBack == null) { ScreenHeader(title) { trailing() }; return }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = C.ink) }
+            Text(title, style = MaterialTheme.typography.titleMedium, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            trailing()
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, color = C.ink, modifier = Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.End) { trailing() }
+        Hairline()
     }
 }

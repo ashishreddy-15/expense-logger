@@ -9,6 +9,7 @@ import dev.expenselogger.probe.ledger.CashExpense
 import dev.expenselogger.probe.ledger.Categories
 import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.SpendKind
+import dev.expenselogger.probe.parser.MarkReason
 import java.time.LocalDate
 
 /**
@@ -16,7 +17,7 @@ import java.time.LocalDate
  * payees, cash spends and which days you reviewed. On-device only.
  */
 class LedgerStore private constructor(context: Context) :
-    SQLiteOpenHelper(context, "ledger.db", null, 1) {
+    SQLiteOpenHelper(context, "ledger.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -29,9 +30,21 @@ class LedgerStore private constructor(context: Context) :
         db.execSQL("CREATE TABLE cash(id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, amount REAL NOT NULL, payee TEXT, note TEXT)")
         db.execSQL("CREATE TABLE reviewed_day(day TEXT PRIMARY KEY)")
         Categories.DEFAULTS.forEachIndexed { i, c -> db.insert("category", null, c.toValues(i)) }
+        createV2(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createV2(db)
+    }
+
+    /** v2: "Not spending" marks on single messages, and message shapes to always ignore. */
+    private fun createV2(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS sms_mark(sms_id INTEGER PRIMARY KEY, reason TEXT NOT NULL, time INTEGER NOT NULL)")
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS ignore_pattern(fingerprint TEXT PRIMARY KEY, sender TEXT,
+               example TEXT NOT NULL, time INTEGER NOT NULL)""",
+        )
+    }
 
     private fun Category.toValues(sort: Int) = ContentValues().apply {
         put("id", id); put("name", name); put("emoji", emoji); put("kind", kind.name)
@@ -143,9 +156,47 @@ class LedgerStore private constructor(context: Context) :
         writableDatabase.insertWithOnConflict("reviewed_day", null, ContentValues().apply { put("day", day.toString()) }, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
+    // ---- "Not spending": marks on single SMS, and ignored message shapes
+
+    fun marks(): Map<Long, MarkReason> =
+        readableDatabase.rawQuery("SELECT sms_id,reason FROM sms_mark", null).use { c ->
+            buildMap {
+                while (c.moveToNext()) runCatching { MarkReason.valueOf(c.getString(1)) }.getOrNull()?.let { put(c.getLong(0), it) }
+            }
+        }
+
+    /** Set or clear (null) the mark on one message. */
+    fun setMark(smsId: Long, reason: MarkReason?) {
+        if (reason == null) writableDatabase.delete("sms_mark", "sms_id=?", arrayOf(smsId.toString()))
+        else writableDatabase.insertWithOnConflict(
+            "sms_mark", null,
+            ContentValues().apply { put("sms_id", smsId); put("reason", reason.name); put("time", System.currentTimeMillis()) },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+    }
+
+    fun ignorePatterns(): List<IgnorePattern> =
+        readableDatabase.rawQuery("SELECT fingerprint,sender,example,time FROM ignore_pattern ORDER BY time DESC", null).use { c ->
+            buildList { while (c.moveToNext()) add(IgnorePattern(c.getString(0), c.getString(1), c.getString(2), c.getLong(3))) }
+        }
+
+    /** Returns false if it was already there. */
+    fun addIgnorePattern(p: IgnorePattern): Boolean = writableDatabase.insertWithOnConflict(
+        "ignore_pattern", null,
+        ContentValues().apply { put("fingerprint", p.fingerprint); put("sender", p.sender); put("example", p.example); put("time", p.timeMillis) },
+        SQLiteDatabase.CONFLICT_IGNORE,
+    ) != -1L
+
+    fun removeIgnorePattern(fingerprint: String) {
+        writableDatabase.delete("ignore_pattern", "fingerprint=?", arrayOf(fingerprint))
+    }
+
     companion object {
         @Volatile private var instance: LedgerStore? = null
         fun get(context: Context): LedgerStore =
             instance ?: synchronized(this) { instance ?: LedgerStore(context.applicationContext).also { instance = it } }
     }
 }
+
+/** "Ignore messages like this": a message shape ([dev.expenselogger.probe.parser.Fingerprint]) plus one example to show. */
+data class IgnorePattern(val fingerprint: String, val sender: String?, val example: String, val timeMillis: Long)

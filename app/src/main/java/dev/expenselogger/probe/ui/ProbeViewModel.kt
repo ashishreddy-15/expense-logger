@@ -25,6 +25,7 @@ import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.insights.CategoryReport
 import dev.expenselogger.probe.insights.Streaks
 import dev.expenselogger.probe.data.LedgerRepository
+import dev.expenselogger.probe.data.IgnorePattern
 import dev.expenselogger.probe.data.LedgerStore
 import dev.expenselogger.probe.data.ReminderSettings
 import dev.expenselogger.probe.data.reminders.Reminders
@@ -35,13 +36,14 @@ import java.time.LocalDate
 import dev.expenselogger.probe.parser.Analysis
 import dev.expenselogger.probe.parser.BalanceGap
 import dev.expenselogger.probe.parser.HeaderCategory
+import dev.expenselogger.probe.parser.Fingerprint
 import dev.expenselogger.probe.parser.IgnoreReason
+import dev.expenselogger.probe.parser.MarkReason
+import dev.expenselogger.probe.parser.NotSpendingReason
 import dev.expenselogger.probe.parser.ParseResult
 import dev.expenselogger.probe.parser.ParserConfig
 import dev.expenselogger.probe.parser.SeenTxn
-import dev.expenselogger.probe.parser.SenderInfo
 import dev.expenselogger.probe.parser.SenderKind
-import dev.expenselogger.probe.parser.Senders
 import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.parser.TxnKind
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +86,14 @@ data class UiState(
     val sims: List<Sim> = emptyList(),
     val selectedSims: Set<Int> = emptySet(),
     val myAccounts: String = "",
+    /** Your names for accounts (last digits -> name). */
+    val accountNames: Map<String, String> = emptyMap(),
+    /** Accounts seen in SMS that you said aren't yours. */
+    val dismissedAccounts: Set<String> = emptySet(),
+    /** Linked numbers: other number (e.g. a debit card) -> its account. */
+    val accountAliases: Map<String, String> = emptyMap(),
+    /** Link suggestions you rejected ("number>account"). */
+    val dismissedLinks: Set<String> = emptySet(),
     val selfPayees: String = "",
     val scanDays: Int = 90,
     val scanning: Boolean = false,
@@ -109,6 +119,12 @@ data class UiState(
     val categoryReport: CategoryReport? = null,
     val streaks: Streaks? = null,
     val reminders: ReminderSettings = ReminderSettings(),
+    /** Message shapes you said to always ignore, newest first. */
+    val ignorePatterns: List<IgnorePattern> = emptyList(),
+    /** What you said about single messages (sms id -> mark). */
+    val marks: Map<Long, MarkReason> = emptyMap(),
+    /** Last "Not spending" action, while it can still be undone: what to say in the Undo bar. */
+    val undoLabel: String? = null,
 )
 
 class ProbeViewModel(app: Application) : AndroidViewModel(app) {
@@ -120,6 +136,10 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         UiState(
             selectedSims = prefs.selectedSims,
             myAccounts = prefs.myAccounts.sorted().joinToString(", "),
+            accountNames = prefs.accountNames,
+            dismissedAccounts = prefs.dismissedAccounts,
+            accountAliases = prefs.accountAliases,
+            dismissedLinks = prefs.dismissedLinks,
             selfPayees = prefs.selfPayees.sorted().joinToString(", "),
             scanDays = prefs.scanDays,
             budget = prefs.budget,
@@ -161,7 +181,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** true = worth it, false = regret, null = clear. */
+    /** false = regret, true = no regret, null = clear. */
     fun setWorth(paymentId: String, worth: Boolean?) = mutate { ledger.setWorth(paymentId, worth) }
 
     fun setNote(paymentId: String, note: String?) = mutate { ledger.setNote(paymentId, note) }
@@ -177,6 +197,75 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
     fun markReviewed(day: LocalDate = LocalDate.now()) = mutate { ledger.markReviewed(day) }
 
     fun upsertCategory(c: Category) = mutate { ledger.upsertCategory(c) }
+
+    // ---------------------------------------------------------------- "Not spending"
+
+    private var undoAction: (() -> Unit)? = null
+
+    private fun rowOf(paymentId: String): SmsRow? =
+        paymentId.removePrefix("sms:").takeIf { paymentId.startsWith("sms:") }?.toLongOrNull()
+            ?.let { rowCache[it] }
+
+    /** Rows from the last full pipeline run (all dates), so older payments can be marked too. */
+    private var rowCache: Map<Long, SmsRow> = emptyMap()
+
+    /**
+     * Take an SMS payment out of spending. [always]: for NOT_PAYMENT, also ignore messages
+     * shaped like this one; for OWN_MONEY, treat every payment to this payee as an own transfer.
+     */
+    fun notSpending(paymentId: String, reason: NotSpendingReason, always: Boolean) {
+        val row = rowOf(paymentId) ?: return
+        val id = row.sms.id
+        when (reason) {
+            NotSpendingReason.NOT_PAYMENT, NotSpendingReason.DUPLICATE -> {
+                val before = _state.value.marks[id]
+                val fp = Fingerprint.of(row.sender.header, row.sms.body)
+                val addPattern = reason == NotSpendingReason.NOT_PAYMENT && always
+                var added = false
+                mutate {
+                    ledger.setMark(id, if (reason == NotSpendingReason.DUPLICATE) MarkReason.DUPLICATE else MarkReason.NOT_PAYMENT)
+                    if (addPattern) added = ledger.addIgnorePattern(
+                        IgnorePattern(fp, row.sender.header.ifEmpty { null }, row.sms.body, System.currentTimeMillis()),
+                    )
+                }
+                offerUndo(if (reason == NotSpendingReason.DUPLICATE) "Marked as duplicate" else "Marked not a payment") {
+                    mutate {
+                        ledger.setMark(id, before)
+                        if (added) ledger.removeIgnorePattern(fp)
+                    }
+                }
+            }
+            NotSpendingReason.OWN_MONEY -> {
+                val own = prefs.ownTransferIds; val notOwn = prefs.notOwnTransferIds; val payees = prefs.selfPayees
+                markOwnTransfer(row, rememberPayee = always)
+                offerUndo("Marked as own money") {
+                    prefs.ownTransferIds = own; prefs.notOwnTransferIds = notOwn; prefs.selfPayees = payees
+                    payeesChanged()
+                }
+            }
+        }
+    }
+
+    private fun offerUndo(label: String, undo: () -> Unit) {
+        undoAction = undo
+        _state.update { it.copy(undoLabel = label) }
+    }
+
+    fun undoLast() {
+        undoAction?.invoke()
+        dismissUndo()
+    }
+
+    fun dismissUndo() {
+        undoAction = null
+        _state.update { it.copy(undoLabel = null) }
+    }
+
+    /** Count this message again: clears your mark, and overrides "like this" and duplicate detection. */
+    fun countIt(smsId: Long) = mutate { ledger.setMark(smsId, MarkReason.KEEP) }
+
+    /** Stop ignoring messages of this shape. */
+    fun removeIgnorePattern(fingerprint: String) = mutate { ledger.removeIgnorePattern(fingerprint) }
 
     fun setReminders(r: ReminderSettings) {
         prefs.reminders = r
@@ -233,17 +322,72 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         loadNotifications()
     }
 
+    /** Name an account; a blank name clears it. */
+    fun setAccountName(digits: String, name: String) {
+        val now = prefs.accountNames.toMutableMap().apply {
+            if (name.isBlank()) remove(digits) else put(digits, name.trim())
+        }
+        prefs.accountNames = now
+        _state.update { it.copy(accountNames = now) }
+    }
+
+    /** An account found in SMS is yours: start counting its payments, optionally with a name. */
+    fun addAccount(digits: String, name: String?) {
+        if (!name.isNullOrBlank()) setAccountName(digits, name)
+        setAccounts((prefs.myAccounts + digits).joinToString(","))
+    }
+
+    /** [number] (e.g. a debit card) is the same money as [account]: count it, as part of that account. */
+    fun linkNumber(number: String, account: String) {
+        val now = prefs.accountAliases + (number to account)
+        prefs.accountAliases = now
+        _state.update { it.copy(accountAliases = now) }
+        setAccounts((prefs.myAccounts + number).joinToString(","))
+    }
+
+    /** [number] is its own account again. */
+    fun unlinkNumber(number: String) {
+        val now = prefs.accountAliases - number
+        prefs.accountAliases = now
+        _state.update { it.copy(accountAliases = now) }
+        reparse()
+    }
+
+    /** "Card [number] is not part of [account]": don't suggest it again. */
+    fun dismissLink(number: String, account: String) {
+        val now = prefs.dismissedLinks + "$number>$account"
+        prefs.dismissedLinks = now
+        _state.update { it.copy(dismissedLinks = now) }
+    }
+
+    /** Stop counting an account and its linked numbers. [allListed] is the list to keep from (all seen, if you listed none). */
+    fun stopCounting(account: String, allListed: Set<String>) {
+        val linked = prefs.accountAliases.filterValues { it == account }.keys
+        prefs.accountAliases = prefs.accountAliases - linked
+        _state.update { it.copy(accountAliases = prefs.accountAliases) }
+        setAccounts((allListed - account - linked).joinToString(","))
+    }
+
+    /** An account found in SMS isn't yours: stop offering it. */
+    fun dismissAccount(digits: String) {
+        val now = prefs.dismissedAccounts + digits
+        prefs.dismissedAccounts = now
+        _state.update { it.copy(dismissedAccounts = now) }
+    }
+
     fun setSelfPayees(text: String) {
         prefs.selfPayees = text.split(',').map(TransactionParser::normalizePayee).filter { it.isNotEmpty() }.toSet()
         payeesChanged()
     }
 
     /** "This is money moving between my own accounts": remember the message and its payee. */
-    fun markOwnTransfer(row: SmsRow) {
+    fun markOwnTransfer(row: SmsRow) = markOwnTransfer(row, rememberPayee = true)
+
+    fun markOwnTransfer(row: SmsRow, rememberPayee: Boolean) {
         val t = row.result as? ParseResult.Transaction ?: return
         prefs.ownTransferIds += row.sms.id
         prefs.notOwnTransferIds -= row.sms.id
-        t.counterparty?.let { prefs.selfPayees += TransactionParser.normalizePayee(it) }
+        if (rememberPayee) t.counterparty?.let { prefs.selfPayees += TransactionParser.normalizePayee(it) }
         payeesChanged()
     }
 
@@ -287,6 +431,10 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Re-run the pipeline over the cached inbox (cheap; used after any setting changes). */
+    /** A debit card's number -> its account, so balances are checked as one series. */
+    private fun accountOf(number: String): String =
+        prefs.accountAliases.entries.firstOrNull { TransactionParser.matchesAccount(it.key, number) }?.value ?: number
+
     private fun reparse() {
         val input = SmsPipeline.inputs(prefs, _state.value.sims.map { it.subId }.toSet())
         val cfg = input.config
@@ -327,8 +475,10 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     .sortedWith(compareByDescending<SenderStat> { it.transactionLike }.thenByDescending { it.total })
 
-                ScanResult(rows, reasons, totals, Analysis.balanceGaps(txns), senders, snap)
+                val store = LedgerStore.get(getApplication())
+                ScanResult(rows, reasons, totals, Analysis.balanceGaps(txns) { a -> accountOf(a) }, senders, snap, store.ignorePatterns(), store.marks())
             }
+            rowCache = result.snap.rows.associateBy { it.sms.id }
             _state.update {
                 it.copy(
                     scanning = false,
@@ -343,6 +493,8 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     categories = result.snap.categories,
                     categoryReport = result.snap.categoryReport,
                     streaks = result.snap.streaks,
+                    ignorePatterns = result.patterns,
+                    marks = result.marks,
                 )
             }
         }
@@ -355,6 +507,8 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         val gaps: List<BalanceGap>,
         val senders: List<SenderStat>,
         val snap: dev.expenselogger.probe.data.Snapshot,
+        val patterns: List<IgnorePattern>,
+        val marks: Map<Long, MarkReason>,
     )
 
     fun loadNotifications() {

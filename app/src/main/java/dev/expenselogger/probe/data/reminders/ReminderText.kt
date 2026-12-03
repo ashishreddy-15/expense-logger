@@ -40,9 +40,9 @@ object ReminderText {
         payments: List<Payment>,
         zone: ZoneId = ZoneId.systemDefault(),
     ): ReminderMessage? {
-        // The review asks "worth it or regret?" for each of today's payments.
+        // The review asks "Any regret?" for today's payments (necessities are never asked about).
         val toRate = payments.count {
-            !it.isRefund && it.worth == null && Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDate() == report.today
+            it.toRate && Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDate() == report.today
         }
         if (streaks.reviewedToday && toRate == 0) return null
 
@@ -73,7 +73,7 @@ object ReminderText {
                 )
             }
         }
-        val second = if (toRate > 0) "$toRate to rate: worth it or regret?" else "All rated. Tap to close the day"
+        val second = if (toRate > 0) "$toRate to rate: any regrets?" else "All rated. Tap to close the day"
         return ReminderMessage("Evening check-in", listOfNotNull(first, second, streakLine), "REVIEW")
     }
 
@@ -155,7 +155,7 @@ object ReminderText {
             lines += "Top category this month: ${c.emoji} ${c.name} ${money(s.total)}".replace("  ", " ")
         }
         if (categories.regretted >= 0.5) {
-            lines += "${money(categories.regretted)} marked not worth it (${plural(categories.regrettedCount, "payment")})"
+            lines += "${money(categories.regretted)} regretted (${plural(categories.regrettedCount, "payment")})"
         }
         if (categories.needs >= 0.5 || categories.wants >= 0.5) {
             lines += "Needs ${money(max(0.0, categories.needs))} · wants ${money(max(0.0, categories.wants))} this month"

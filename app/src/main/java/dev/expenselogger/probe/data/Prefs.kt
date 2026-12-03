@@ -19,6 +19,28 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("accounts", emptySet())!!
         set(v) = sp.edit { putStringSet("accounts", v) }
 
+    /** Your names for accounts: last digits -> name ("HDFC Salary"). */
+    var accountNames: Map<String, String>
+        get() = sp.getStringSet("account_names", emptySet())!!
+            .mapNotNull { e -> e.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+        set(v) = sp.edit { putStringSet("account_names", v.map { (k, n) -> "$k=$n" }.toSet()) }
+
+    /** Linked numbers: other number (e.g. a debit card) -> the account it belongs to. */
+    var accountAliases: Map<String, String>
+        get() = sp.getStringSet("account_aliases", emptySet())!!
+            .mapNotNull { e -> e.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+        set(v) = sp.edit { putStringSet("account_aliases", v.map { (k, a) -> "$k=$a" }.toSet()) }
+
+    /** Link suggestions you rejected, as "number>account". */
+    var dismissedLinks: Set<String>
+        get() = sp.getStringSet("dismissed_links", emptySet())!!
+        set(v) = sp.edit { putStringSet("dismissed_links", v) }
+
+    /** Accounts seen in SMS that you said aren't yours (not offered again). */
+    var dismissedAccounts: Set<String>
+        get() = sp.getStringSet("dismissed_accounts", emptySet())!!
+        set(v) = sp.edit { putStringSet("dismissed_accounts", v) }
+
     /** Payees that are really you (names as banks print them, UPI IDs). Stored normalised. */
     var selfPayees: Set<String>
         get() = sp.getStringSet("self_payees", emptySet())!!

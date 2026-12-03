@@ -53,11 +53,15 @@ data class Payment(
     val source: PaymentSource,
     val categoryId: String?,
     val categorySource: CategorySource?,
-    /** Your verdict: true = worth it, false = regret, null = not rated. */
+    /** Your verdict: false = regret, true = no regret, null = not rated. */
     val worth: Boolean?,
     val note: String?,
+    /** In a Need category (rent, bills, groceries…): paid because you had to, so never asked about. */
+    val isNeed: Boolean = false,
 ) {
     val isRefund: Boolean get() = amount < 0
+    /** Still waiting for "Any regret?": a spend, not rated, and not a necessity. */
+    val toRate: Boolean get() = !isRefund && worth == null && !isNeed
     val needsCategory: Boolean get() = !isRefund && categoryId == null
 }
 
@@ -80,6 +84,7 @@ object Ledger {
         categories: List<Category>,
     ): List<Payment> {
         val known = categories.map { it.id }.toSet()
+        val needs = categories.filter { it.kind == SpendKind.NEED }.map { it.id }.toSet()
         fun resolve(id: String, payee: String?): Pair<String?, CategorySource?> {
             assignments[id]?.categoryId?.takeIf { it in known }?.let { return it to CategorySource.YOU }
             payeeKey(payee)?.let { payeeRules[it] }?.takeIf { it in known }?.let { return it to CategorySource.PAYEE_RULE }
@@ -88,12 +93,12 @@ object Ledger {
         val fromSms = sms.map { s ->
             val id = "sms:${s.smsId}"
             val (cat, src) = resolve(id, s.payee)
-            Payment(id, s.timeMillis, s.amount, s.payee, s.account, PaymentSource.SMS, cat, src, assignments[id]?.worth, assignments[id]?.note)
+            Payment(id, s.timeMillis, s.amount, s.payee, s.account, PaymentSource.SMS, cat, src, assignments[id]?.worth, assignments[id]?.note, cat in needs)
         }
         val fromCash = cash.map { c ->
             val id = "cash:${c.id}"
             val (cat, src) = resolve(id, c.payee)
-            Payment(id, c.timeMillis, c.amount, c.payee, null, PaymentSource.CASH, cat, src, assignments[id]?.worth, assignments[id]?.note ?: c.note)
+            Payment(id, c.timeMillis, c.amount, c.payee, null, PaymentSource.CASH, cat, src, assignments[id]?.worth, assignments[id]?.note ?: c.note, cat in needs)
         }
         return (fromSms + fromCash).sortedByDescending { it.timeMillis }
     }

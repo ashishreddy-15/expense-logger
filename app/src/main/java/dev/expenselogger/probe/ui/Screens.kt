@@ -2,7 +2,6 @@ package dev.expenselogger.probe.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +40,7 @@ import dev.expenselogger.probe.parser.TxnKind
 import dev.expenselogger.probe.ui.more.Callout
 import dev.expenselogger.probe.ui.more.CheckRow
 import dev.expenselogger.probe.ui.more.GroupLabel
-import dev.expenselogger.probe.ui.more.OutlineButton
+import dev.expenselogger.probe.ui.more.TonalAction
 import dev.expenselogger.probe.ui.more.RowDivider
 import dev.expenselogger.probe.ui.more.RowsCard
 import dev.expenselogger.probe.ui.more.SettingsPage
@@ -96,10 +102,10 @@ fun SmsLogPage(
         SmsFilter.IGNORED_BANK -> s.rows.filter { it.result is ParseResult.Ignored && it.sender.header in bankHeaders }
         SmsFilter.ALL -> s.rows
     }
-    SettingsPage("SMS log", pad, onBack, intro = "Last ${s.scanDays} days. Tap a message to see its text.") {
+    SettingsPage("Message log", pad, onBack, intro = "Last ${s.scanDays} days. Tap a message to see its text.") {
         item {
             AppCard(padding = 16.dp) {
-                if (s.scanning) Text("Reading SMS…", style = MaterialTheme.typography.bodyMedium, color = C.primary)
+                if (s.scanning) Text("Reading SMS…", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
                 KeyValue("Messages read", "%,d".format(s.scannedCount))
                 KeyValue("Transactions found", "%,d".format(s.totals.count))
                 KeyValue("Spent", money(s.totals.spent))
@@ -111,8 +117,8 @@ fun SmsLogPage(
                     s.reasons.entries.sortedByDescending { it.value }.forEach { (r, n) -> KeyValue(r.label, n.toString()) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    OutlineButton(if (showReasons) "Hide skip reasons" else "Skip reasons", { showReasons = !showReasons }, Modifier.weight(1f))
-                    OutlineButton("Export CSV", onExport, Modifier.weight(1f), enabled = s.rows.isNotEmpty())
+                    TonalAction(if (showReasons) "Hide reasons" else "Skip reasons", { showReasons = !showReasons }, Modifier.weight(1f), icon = if (showReasons) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore)
+                    TonalAction("Export CSV", onExport, Modifier.weight(1f), icon = Icons.Outlined.FileDownload, enabled = s.rows.isNotEmpty())
                 }
                 s.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = C.ink2) }
             }
@@ -130,7 +136,7 @@ fun SmsLogPage(
                 s.gaps.take(8).forEach { g ->
                     Row(Modifier.fillMaxWidth()) {
                         Text(
-                            "…${g.account} (${g.series}) ${time(g.fromTime)} → ${time(g.toTime)}",
+                            "${maskAcct(g.account)} (${g.series}) ${time(g.fromTime)} → ${time(g.toTime)}",
                             style = MaterialTheme.typography.bodySmall, color = C.ink2, modifier = Modifier.weight(1f),
                         )
                         Text(
@@ -149,7 +155,7 @@ fun SmsLogPage(
                 SmsFilter.entries.forEach { f -> Chip(f.label, filter == f) { filter = f } }
             }
         }
-        if (shown.isEmpty()) item { EmptyState("", "Nothing here", "No messages match this filter.") }
+        if (shown.isEmpty()) item { EmptyState("Nothing here", "No messages match this filter.") }
         items(shown, key = { it.sms.id }) { r ->
             val t = r.result as? ParseResult.Transaction
             val action = when (t?.kind) {
@@ -185,7 +191,8 @@ private fun MessageRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(time(time), style = MaterialTheme.typography.bodySmall, color = C.ink2)
             Spacer(Modifier.width(8.dp))
-            Text(source, style = MaterialTheme.typography.bodySmall, color = C.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(source, style = MaterialTheme.typography.bodySmall, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Hide message" else "Show message", tint = C.ink2)
         }
         when (result) {
             is ParseResult.Transaction -> {
@@ -197,9 +204,8 @@ private fun MessageRow(
                     TxnKind.SELF_TRANSFER -> "Own transfer · not counted" to false
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    Figure(
                         (if (result.kind == TxnKind.CREDIT || result.kind == TxnKind.REFUND) "+" else "") + money(result.amount),
-                        style = MaterialTheme.typography.titleLarge.merge(Tnum),
                         color = when {
                             !counted -> C.ink2
                             result.kind == TxnKind.DEBIT -> C.ink
@@ -207,12 +213,12 @@ private fun MessageRow(
                         },
                     )
                     Spacer(Modifier.width(10.dp))
-                    Pill(label + if (result.upiLite) " · UPI Lite" else "")
+                    StatusPill(label + if (result.upiLite) " · UPI Lite" else "", Tone.NEUTRAL, dot = false)
                 }
                 Text(
                     listOfNotNull(
                         result.counterparty,
-                        result.account?.let { "a/c …$it" },
+                        result.account?.let { maskAcct(it) },
                         result.balance?.let { "bal ${money(it)}" },
                     ).joinToString(" · ").ifEmpty { "No payee or account in the message" },
                     style = MaterialTheme.typography.bodyMedium, color = C.ink2,
@@ -224,9 +230,9 @@ private fun MessageRow(
         if (open) {
             Text(
                 text, style = MaterialTheme.typography.bodySmall, color = C.ink,
-                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(C.surface2).padding(12.dp),
+                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(C.surface2).padding(12.dp),
             )
-            action?.let { (label, onClick) -> OutlineButton(label, onClick) }
+            action?.let { (label, onClick) -> TonalAction(label, onClick) }
         }
     }
 }
@@ -235,8 +241,8 @@ private fun MessageRow(
 
 @Composable
 fun SendersPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onToggle: (String) -> Unit) {
-    SettingsPage("Senders", pad, onBack, intro = "Tick your banks and cards. Senders ending in -P are ads and always skipped.") {
-        if (s.senders.isEmpty()) item { AppCard { EmptyState("", "No senders yet", "Read your SMS first.") } }
+    SettingsPage("Bank senders", pad, onBack, intro = "Tick your banks and cards. Senders ending in -P are ads and always skipped.") {
+        if (s.senders.isEmpty()) item { AppCard { EmptyState("No senders yet", "Read your SMS first.") } }
         else item {
             RowsCard {
                 s.senders.forEachIndexed { i, h ->
@@ -281,8 +287,8 @@ fun NotificationLogPage(
                 KeyValue("Also seen as SMS", (txns.size - only.size).toString())
                 KeyValue("Only in notifications", "${only.size} · ${money(onlySpent)}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    OutlineButton("Refresh", onRefresh, Modifier.weight(1f))
-                    OutlineButton("Clear log", onClear, Modifier.weight(1f), ink = C.criticalText)
+                    TonalAction("Refresh", onRefresh, Modifier.weight(1f), icon = Icons.Outlined.Refresh)
+                    TonalAction("Clear log", onClear, Modifier.weight(1f), icon = Icons.Outlined.Delete, destructive = true)
                 }
             }
         }

@@ -12,14 +12,18 @@ import dev.expenselogger.probe.parser.Senders
 import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.ui.more.AboutPage
 import dev.expenselogger.probe.ui.more.AccountsPage
-import dev.expenselogger.probe.ui.more.AlertsPage
 import dev.expenselogger.probe.ui.more.BudgetPage
 import dev.expenselogger.probe.ui.more.CategoriesPage
 import dev.expenselogger.probe.ui.more.CategoryEditPage
-import dev.expenselogger.probe.ui.more.DataPage
 import dev.expenselogger.probe.ui.more.MoreHome
 import dev.expenselogger.probe.ui.more.PermissionsPage
-import dev.expenselogger.probe.ui.more.RemindersPage
+import dev.expenselogger.probe.ui.more.NotCountedPage
+import dev.expenselogger.probe.data.IgnorePattern
+import dev.expenselogger.probe.parser.Fingerprint
+import dev.expenselogger.probe.parser.IgnoreReason
+import dev.expenselogger.probe.parser.ParseResult
+import dev.expenselogger.probe.ui.more.NotificationsPage
+import dev.expenselogger.probe.ui.more.ScanPage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,6 +44,7 @@ class MoreScreenshotTest {
             selectedSims = setOf(1),
             myAccounts = "1234, 9012",
             selfPayees = "ASHA RAO, asha@okaxis",
+            senders = List(14) { SenderStat("VM-BANK$it-S", dev.expenselogger.probe.parser.HeaderCategory.TRANSACTIONAL, 10, 5, true) },
             scannedCount = 1240,
             totals = Totals(spent = 84_120.0, count = 312),
             hasPostNotifications = false,
@@ -55,9 +60,13 @@ class MoreScreenshotTest {
         captureRoboImage("build/screenshots/$name.png") { AppTheme(dark = dark) { content() } }
     }
 
-    private val home: @Composable () -> Unit = { MoreHome(state, PaddingValues(), {}, {}, {}) }
+    private val home: @Composable () -> Unit = { MoreHome(state.copy(hasPostNotifications = true), PaddingValues(), {}, {}, {}) }
     @Test fun homeLight() = shot("more-home-light", content = home)
     @Test fun homeDark() = shot("more-home-dark", dark = true, content = home)
+    @Test fun homeAccounts() = shot("more-home-accounts-dark", dark = true) {
+        MoreHome(accountsState.copy(hasPostNotifications = true), PaddingValues(), {}, {}, {})
+    }
+    @Test fun homeNotifOff() = shot("more-home-notif-light") { MoreHome(state, PaddingValues(), {}, {}, {}) }
     @Test fun homeNoSms() = shot("more-home-nosms-light") {
         MoreHome(state.copy(hasSms = false, budget = state.budget.copy(monthlyBudget = null)), PaddingValues(), {}, {}, {})
     }
@@ -75,29 +84,63 @@ class MoreScreenshotTest {
     @Test fun categoryEditDark() = shot("more-category-edit-dark", dark = true, content = categoryEdit)
     @Test fun categoryNew() = shot("more-category-new-light") { CategoryEditPage(null, PaddingValues(), {}, {}) }
 
-    @Test fun remindersLight() = shot("more-reminders-light") {
-        RemindersPage(state.reminders, hasPostNotifications = false, PaddingValues(), {}, {}, {})
+    @Test fun notificationsLight() = shot("more-notifications-light") {
+        NotificationsPage(state.copy(nudges = true), PaddingValues(), {}, {}, {}, {}, {})
     }
-    @Test fun remindersDark() = shot("more-reminders-dark", dark = true) {
-        RemindersPage(state.reminders, hasPostNotifications = true, PaddingValues(), {}, {}, {})
+    @Test fun notificationsDark() = shot("more-notifications-dark", dark = true) {
+        NotificationsPage(state.copy(nudges = true, hasPostNotifications = true, hasReceiveSms = true), PaddingValues(), {}, {}, {}, {}, {})
     }
 
-    @Test fun alertsLight() = shot("more-alerts-light") { AlertsPage(true, false, false, PaddingValues(), {}, {}, {}) }
-    @Test fun alertsDark() = shot("more-alerts-dark", dark = true) { AlertsPage(true, true, true, PaddingValues(), {}, {}, {}) }
-
-    private val accounts: @Composable () -> Unit = { AccountsPage(state, PaddingValues(), {}, {}, {}, {}, {}, {}, {}) }
+    /** Synthetic SMS: an HDFC account, an ICICI card, and an SBI account that isn't listed yet. */
+    private fun accountRows(): List<SmsRow> {
+        val cfg = ParserConfig(myAccounts = setOf("1234", "9012"))
+        val t = SampleData.nowMillis
+        return listOf(
+            "VM-HDFCBK-S" to "Rs.349.00 debited from A/c XX1234 on 14-12-26 to VPA swiggy@icici (UPI Ref No 434512345678). -HDFC Bank",
+            "JD-ICICIT-S" to "INR 1,299.00 spent using ICICI Bank Card XX9012 on 14-Dec-26 on MYNTRA. Avl Limit: INR 88,701.00.",
+            "AX-SBIINB-S" to "Your A/C XXXXX5678 Debited INR 640.00 on 13/12/26 -Transferred to MR RAVI KUMAR. Avl Balance INR 12,340.00-SBI",
+            "AX-SBIINB-S" to "Your A/C XXXXX5678 Debited INR 120.00 on 12/12/26 -Transferred to CHAI POINT. Avl Balance INR 12,980.00-SBI",
+            // A debit card of the HDFC account: its balance follows on from the account's.
+            "VM-HDFCBK-S" to "Rs.200.00 spent on HDFC Bank Debit Card XX4321 at AMAZON on 2026-12-12:10:00:00. Avl Bal Rs.9,800.00 -HDFC Bank",
+            "VM-HDFCBK-S" to "Rs.500.00 debited from A/c XX1234 on 12-12-26 to VPA shop@okhdfc (UPI Ref No 434500000001). Avl Bal Rs.10,000.00 -HDFC Bank",
+        ).mapIndexed { i, (addr, body) ->
+            SmsRow(RawSms(100L + i, addr, body, t - i * 3_600_000L, 1), 1, Senders.classify(addr), TransactionParser.parseSms(addr, body, cfg))
+        }
+    }
+    private val accountsState get() = state.copy(rows = accountRows(), accountNames = mapOf("1234" to "HDFC Salary"))
+    private val accounts: @Composable () -> Unit = { AccountsPage(accountsState, vm, PaddingValues(), {}, {}) }
     @Test fun accountsLight() = shot("more-accounts-light", content = accounts)
     @Test fun accountsDark() = shot("more-accounts-dark", dark = true, content = accounts)
+
+    private val vm get() = ProbeViewModel(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+    private val notCounted: @Composable () -> Unit = { NotCountedPage(state, vm, PaddingValues(), {}, {}) }
+    @Test fun notCountedLight() = shot("more-notcounted-light", content = notCounted)
+    @Test fun notCountedDark() = shot("more-notcounted-dark", dark = true, content = notCounted)
+    @Test fun notCountedFilled() = shot("more-notcounted-filled-light") {
+        val autopay = "AutoPay Alert! Your HDFC Bank Credit Card 1111 bill Total Amt: Rs.3044 will be deducted from your A/C 2222 on 05/DEC/2026. Ignore if paid"
+        val chai = "Rs 20.00 spent on HDFC Bank Card 9876 at CHAI POINT on 01-12-26."
+        val now = System.currentTimeMillis()
+        fun row(id: Long, body: String, r: IgnoreReason, ago: Long) =
+            SmsRow(RawSms(id, "JD-HDFCBK-S", body, now - ago, -1), -1, Senders.classify("JD-HDFCBK-S"), ParseResult.Ignored(r))
+        val st = state.copy(
+            rows = listOf(
+                row(1, autopay, IgnoreReason.YOU_MARKED_NOT_PAYMENT, 3_600_000),
+                row(2, chai, IgnoreReason.DUPLICATE, 86_400_000),
+            ),
+            ignorePatterns = listOf(IgnorePattern(Fingerprint.of("HDFCBK", autopay), "HDFCBK", autopay, now)),
+        )
+        NotCountedPage(st, vm, PaddingValues(), {}, {})
+    }
+
+    private val scan: @Composable () -> Unit = { ScanPage(state, PaddingValues(), {}, {}, {}) }
+    @Test fun scanLight() = shot("more-scan-light", content = scan)
+    @Test fun scanDark() = shot("more-scan-dark", dark = true, content = scan)
 
     private val permissions: @Composable () -> Unit = { PermissionsPage(state, PaddingValues(), {}, perms) }
     @Test fun permissionsLight() = shot("more-permissions-light", content = permissions)
     @Test fun permissionsDark() = shot("more-permissions-dark", dark = true, content = permissions)
 
-    private val data: @Composable () -> Unit = { DataPage(state, PaddingValues(), {}, {}, {}, {}) }
-    @Test fun dataLight() = shot("more-data-light", content = data)
-    @Test fun dataDark() = shot("more-data-dark", dark = true, content = data)
-
-    private val about: @Composable () -> Unit = { AboutPage(PaddingValues(), {}) }
+    private val about: @Composable () -> Unit = { AboutPage(state, PaddingValues(), {}, {}) }
     @Test fun aboutLight() = shot("more-about-light", content = about)
     @Test fun aboutDark() = shot("more-about-dark", dark = true, content = about)
 
