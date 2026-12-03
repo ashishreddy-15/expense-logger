@@ -144,10 +144,15 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
     var moreOpen by rememberSaveable(p.id) { mutableStateOf(false) }
     val pick = { c: Category -> a.categorize(p.id, if (c.id == p.categoryId) null else c.id, payeeKnown) }
     Column(Modifier.fillMaxSize().padding(horizontal = Dimens.Gutter)) {
-        // Read at the top (amount, payee, category); the answer sits at the bottom (thumb zone).
+        // Read at the top (amount, payee); everything you tap (category, answer) sits together at
+        // the bottom (thumb zone). Any spare height goes between the two. Scrolls only on small screens.
         BoxWithConstraints(Modifier.weight(1f)) {
           val minH = maxHeight
-          Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minH)) {
+          Column(
+              Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minH),
+              verticalArrangement = Arrangement.SpaceBetween,
+          ) {
+           Column {
             Spacer(Modifier.height(12.dp))
             HeroNumber(money(p.amount), C.ink)
             Spacer(Modifier.height(10.dp))
@@ -162,7 +167,9 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
                     )
                 }
             }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
+           }
+           Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Category · optional", Modifier.weight(1f, fill = false))
                 if (p.categorySource == CategorySource.PAYEE_RULE) {
@@ -171,12 +178,17 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
             }
             Spacer(Modifier.height(10.dp))
             val visible = s.categories.filterNot { it.hidden }
-            val shown = visible.take(4).let { top -> top + listOfNotNull(visible.firstOrNull { it.id == p.categoryId && it !in top }) }
+            // All categories when they fit (most phones); on short screens the first 4 (+ the chosen
+            // one) and "More…", so nothing is hidden without a cue.
+            val roomy = minH >= 520.dp
+            val shown = if (roomy) visible
+                else visible.take(4).let { top -> top + listOfNotNull(visible.firstOrNull { it.id == p.categoryId && it !in top }) }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 shown.forEach { c -> Chip(c.name, c.id == p.categoryId, dot = categoryColor(c.id)) { pick(c) } }
                 if (visible.size > shown.size) Chip("More\u2026", false) { moreOpen = true }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(24.dp))
+           }
           }
         }
         Question("Was it worth it?")
@@ -215,7 +227,7 @@ private fun ButtonGroupScope.BigChoice(label: String, icon: ImageVector, fill: C
         shapes = btnShapes(BtnSize.MEDIUM),
         interactionSource = interaction,
         contentPadding = btnPadding(BtnSize.MEDIUM, true),
-        modifier = Modifier.weight(1f).animateWidth(interaction).height(BtnSize.MEDIUM.height),
+        modifier = Modifier.weight(1f).animateWidth(interaction).heightIn(min = BtnSize.MEDIUM.height),
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
     ) { BtnContent(label, icon, BtnSize.MEDIUM) }
 }

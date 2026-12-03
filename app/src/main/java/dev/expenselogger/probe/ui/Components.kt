@@ -461,7 +461,7 @@ fun PrimaryButton(
     Button(
         onClick = onClick, shapes = btnShapes(size), enabled = enabled,
         contentPadding = btnPadding(size, icon != null),
-        modifier = modifier.fillMaxWidth().height(size.height),
+        modifier = modifier.fillMaxWidth().heightIn(min = size.height),
     ) { BtnContent(text, icon, size) }
 }
 
@@ -476,7 +476,7 @@ fun GhostButton(
 ) {
     FilledTonalButton(
         onClick = onClick, shapes = btnShapes(size), contentPadding = btnPadding(size, icon != null),
-        modifier = modifier.height(size.height),
+        modifier = modifier.heightIn(min = size.height),
     ) { BtnContent(text, icon, size) }
 }
 

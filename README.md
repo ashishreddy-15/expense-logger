@@ -38,7 +38,7 @@ Kept small on purpose: each screen answers one question without scrolling. Built
 - **Month**: where you'll land at this pace, what you marked "not worth it", and where the money went (top categories, optional limits).
 - **Review** (from Today or the evening notification): one payment per screen, "Regret" or "Worth it". Category is optional and filled in automatically for payees you've sorted before.
 - **Not spending**: tap any SMS payment (or use the option in Review) → **Not spending…**, then pick *Not a real payment* (spam, reminder, autopay alert; optionally ignore messages like this from now on), *Duplicate*, or *Moving my own money* (own transfer or card bill; optionally always for that payee). An **Undo** bar appears for a few seconds. Everything not counted, and the way back ("Count it", "Stop"), is in **Settings → Own transfers & ignored**. The payment sheet can also show the original SMS.
-- **Settings** (bottom bar), grouped by what you want to do: **Budget** (budget, categories, notifications); **What counts as spending** (accounts & SIMs, own transfers & ignored, bank senders); **Messages** (scan period, message log with CSV export); and About & privacy (with permissions and the notification log under Diagnostics). Tap the big number on Today to jump straight to your budget.
+- **Settings** (bottom bar), grouped by what you want to do: **Budget** (budget, categories, notifications); **What counts as spending** (accounts & SIMs, own transfers & ignored, bank senders); **Messages** (scan period, message log with CSV export, and About & privacy with permissions and the notification log under Diagnostics). **Edit** on the Today card jumps straight to your budget and back.
 
 Notifications (optional, in Settings):
 

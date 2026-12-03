@@ -306,7 +306,7 @@ fun Callout(
 fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     Button(
         onClick = onClick, shapes = btnShapes(BtnSize.SMALL), contentPadding = btnPadding(BtnSize.SMALL, icon != null),
-        modifier = modifier.height(BtnSize.SMALL.height),
+        modifier = modifier.heightIn(min = BtnSize.SMALL.height),
     ) { BtnContent(text, icon, BtnSize.SMALL) }
 }
 
@@ -321,7 +321,7 @@ fun TonalAction(
     destructive: Boolean = false,
 ) {
     FilledTonalButton(
-        onClick = onClick, modifier = modifier.height(BtnSize.SMALL.height), enabled = enabled,
+        onClick = onClick, modifier = modifier.heightIn(min = BtnSize.SMALL.height), enabled = enabled,
         shapes = btnShapes(BtnSize.SMALL), contentPadding = btnPadding(BtnSize.SMALL, icon != null),
         colors = if (destructive) ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -361,7 +361,7 @@ fun Field(
         isError = isError,
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 2,
-        keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+        keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
         textStyle = MaterialTheme.typography.bodyLarge.merge(Tnum),
         modifier = Modifier.fillMaxWidth(),
     )
