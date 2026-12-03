@@ -128,10 +128,9 @@ fun MoreHome(
                     onClick = { onOpen(MorePage.ACCOUNTS) },
                 )
                 RowDivider()
-                val own = s.selfPayees.split(',').count { it.isNotBlank() }
                 SettingsRow(
                     "Own transfers & ignored",
-                    if (own == 0) "None set" else "$own own payee" + if (own > 1) "s" else "",
+                    notCountedSummary(s),
                     onClick = { onOpen(MorePage.NOT_COUNTED) },
                 )
                 RowDivider()

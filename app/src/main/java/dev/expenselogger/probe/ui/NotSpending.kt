@@ -101,48 +101,59 @@ fun NotSpendingSheet(
     onDismiss: () -> Unit,
     onPick: (NotSpendingReason, Boolean) -> Unit,
 ) {
-    var reason by rememberSaveable { mutableStateOf(NotSpendingReason.NOT_PAYMENT) }
-    var likeThis by rememberSaveable { mutableStateOf(true) }
-    var alwaysPayee by rememberSaveable { mutableStateOf(payee != null) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = C.surface,
         shape = MaterialTheme.shapes.extraLarge,
     ) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        NotSpendingContent(payee, message, onPick)
+    }
+}
+
+/** The sheet's contents (separate so screenshot tests can render it without a popup). */
+@Composable
+fun NotSpendingContent(
+    payee: String?,
+    message: String?,
+    onPick: (NotSpendingReason, Boolean) -> Unit,
+    initial: NotSpendingReason = NotSpendingReason.NOT_PAYMENT,
+) {
+    var reason by rememberSaveable { mutableStateOf(initial) }
+    var likeThis by rememberSaveable { mutableStateOf(true) }
+    var alwaysPayee by rememberSaveable { mutableStateOf(payee != null) }
+    Column(
+        Modifier.background(C.surface).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Why isn't this spending?", style = MaterialTheme.typography.titleLarge, color = C.ink)
+        Text("It won't count toward today or the month.", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
+        Spacer(Modifier.height(4.dp))
+        Option(
+            "Not a real payment", "Spam, a reminder, an autopay alert",
+            reason == NotSpendingReason.NOT_PAYMENT, { reason = NotSpendingReason.NOT_PAYMENT },
         ) {
-            Text("Why isn't this spending?", style = MaterialTheme.typography.titleLarge, color = C.ink)
-            Text("It won't count toward today or the month.", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
-            Spacer(Modifier.height(4.dp))
-            Option(
-                "Not a real payment", "Spam, a reminder, an autopay alert",
-                reason == NotSpendingReason.NOT_PAYMENT, { reason = NotSpendingReason.NOT_PAYMENT },
-            ) {
-                SwitchLine("Ignore messages like this from now on", likeThis) { likeThis = it }
+            SwitchLine("Ignore messages like this from now on", likeThis) { likeThis = it }
+        }
+        Option(
+            "Duplicate", "This payment is already counted",
+            reason == NotSpendingReason.DUPLICATE, { reason = NotSpendingReason.DUPLICATE },
+        )
+        Option(
+            "Moving my own money", "Transfer to my own account, or a card bill",
+            reason == NotSpendingReason.OWN_MONEY, { reason = NotSpendingReason.OWN_MONEY },
+        ) {
+            if (payee != null) SwitchLine("Always for ${payeeTitle(payee)}", alwaysPayee) { alwaysPayee = it }
+        }
+        if (message != null) MessagePreview(message)
+        Spacer(Modifier.height(4.dp))
+        PrimaryButton("Don't count it", Modifier.fillMaxWidth().height(52.dp)) {
+            val always = when (reason) {
+                NotSpendingReason.NOT_PAYMENT -> likeThis
+                NotSpendingReason.OWN_MONEY -> alwaysPayee
+                NotSpendingReason.DUPLICATE -> false
             }
-            Option(
-                "Duplicate", "This payment is already counted",
-                reason == NotSpendingReason.DUPLICATE, { reason = NotSpendingReason.DUPLICATE },
-            )
-            Option(
-                "Moving my own money", "Transfer to my own account, or a card bill",
-                reason == NotSpendingReason.OWN_MONEY, { reason = NotSpendingReason.OWN_MONEY },
-            ) {
-                if (payee != null) SwitchLine("Always for ${payeeTitle(payee)}", alwaysPayee) { alwaysPayee = it }
-            }
-            if (message != null) MessagePreview(message)
-            Spacer(Modifier.height(4.dp))
-            PrimaryButton("Don't count it", Modifier.fillMaxWidth().height(52.dp)) {
-                val always = when (reason) {
-                    NotSpendingReason.NOT_PAYMENT -> likeThis
-                    NotSpendingReason.OWN_MONEY -> alwaysPayee
-                    NotSpendingReason.DUPLICATE -> false
-                }
-                onPick(reason, always)
-            }
+            onPick(reason, always)
         }
     }
 }

@@ -37,6 +37,7 @@ Kept small on purpose: each screen answers one question without scrolling. Read 
 - **Today**: what's left to spend today, and what today's spending does to tomorrow's limit. Today's payments. A bottom dock holds the day's one action, **Review today**, plus **+ Cash** for spends with no SMS.
 - **Month**: where you'll land at this pace, what you marked "not worth it", and where the money went (top categories, optional limits).
 - **Review** (from Today or the evening notification): one payment per screen, "Regret" or "Worth it". Category is optional and filled in automatically for payees you've sorted before.
+- **Not spending**: tap any SMS payment (or use the option in Review) → **Not spending…**, then pick *Not a real payment* (spam, reminder, autopay alert; optionally ignore messages like this from now on), *Duplicate*, or *Moving my own money* (own transfer or card bill; optionally always for that payee). An **Undo** bar appears for a few seconds. Everything not counted, and the way back ("Count it", "Stop"), is in **Settings → Own transfers & ignored**. The payment sheet can also show the original SMS.
 - **Settings** (bottom bar), grouped by what you want to do: **Budget** (budget, categories, notifications); **What counts as spending** (accounts & SIMs, own transfers & ignored, bank senders); **Messages** (scan period, message log with CSV export); and About & privacy (with permissions and the notification log under Diagnostics). Tap the big number on Today to jump straight to your budget.
 
 Notifications (optional, in Settings):
@@ -66,9 +67,11 @@ Screenshot tests (`*ScreenshotTest`) render every screen with synthetic data to 
 ## How the filter works
 
 1. **Sender**: drop phone numbers, short codes and `-P` (promotional) headers. Keep only senders on the bank list.
-2. **Content**: drop OTPs, "will be debited" / due / payment-request notices, failed or declined payments, and offers.
+2. **Content**: drop OTPs, future-tense notices ("will be debited / deducted", AutoPay alerts, "ignore if paid"), dues, payment requests, failed or declined payments, and offers.
 3. **Parse**: amount (ignoring balance and limit figures), debit or credit, account, counterparty, balance, reference.
 4. **Classify**: spend, received, refund. Card-bill payments and transfers between your own accounts are **not** counted as spending.
+5. **Your say**: messages you marked as not spending, and messages shaped like one you said to ignore (same sender and wording, numbers aside), are skipped.
+6. **Duplicates**: a second message with the same reference number and amount, or the same text again within 3 minutes, is skipped. Equal amounts alone are not treated as duplicates.
 
 ## Code map
 

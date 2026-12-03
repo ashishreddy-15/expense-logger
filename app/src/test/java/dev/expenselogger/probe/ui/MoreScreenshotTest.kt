@@ -18,6 +18,10 @@ import dev.expenselogger.probe.ui.more.CategoryEditPage
 import dev.expenselogger.probe.ui.more.MoreHome
 import dev.expenselogger.probe.ui.more.PermissionsPage
 import dev.expenselogger.probe.ui.more.NotCountedPage
+import dev.expenselogger.probe.data.IgnorePattern
+import dev.expenselogger.probe.parser.Fingerprint
+import dev.expenselogger.probe.parser.IgnoreReason
+import dev.expenselogger.probe.parser.ParseResult
 import dev.expenselogger.probe.ui.more.NotificationsPage
 import dev.expenselogger.probe.ui.more.ScanPage
 import org.junit.Test
@@ -92,6 +96,21 @@ class MoreScreenshotTest {
     private val notCounted: @Composable () -> Unit = { NotCountedPage(state, vm, PaddingValues(), {}, {}) }
     @Test fun notCountedLight() = shot("more-notcounted-light", content = notCounted)
     @Test fun notCountedDark() = shot("more-notcounted-dark", dark = true, content = notCounted)
+    @Test fun notCountedFilled() = shot("more-notcounted-filled-light") {
+        val autopay = "AutoPay Alert! Your HDFC Bank Credit Card 1111 bill Total Amt: Rs.3044 will be deducted from your A/C 2222 on 05/DEC/2026. Ignore if paid"
+        val chai = "Rs 20.00 spent on HDFC Bank Card 9876 at CHAI POINT on 01-12-26."
+        val now = System.currentTimeMillis()
+        fun row(id: Long, body: String, r: IgnoreReason, ago: Long) =
+            SmsRow(RawSms(id, "JD-HDFCBK-S", body, now - ago, -1), -1, Senders.classify("JD-HDFCBK-S"), ParseResult.Ignored(r))
+        val st = state.copy(
+            rows = listOf(
+                row(1, autopay, IgnoreReason.YOU_MARKED_NOT_PAYMENT, 3_600_000),
+                row(2, chai, IgnoreReason.DUPLICATE, 86_400_000),
+            ),
+            ignorePatterns = listOf(IgnorePattern(Fingerprint.of("HDFCBK", autopay), "HDFCBK", autopay, now)),
+        )
+        NotCountedPage(st, vm, PaddingValues(), {}, {})
+    }
 
     private val scan: @Composable () -> Unit = { ScanPage(state, PaddingValues(), {}, {}, {}) }
     @Test fun scanLight() = shot("more-scan-light", content = scan)
