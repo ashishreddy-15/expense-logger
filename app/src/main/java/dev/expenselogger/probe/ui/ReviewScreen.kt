@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +25,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -147,34 +158,37 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
             Spacer(Modifier.height(16.dp))
           }
         }
-        // Thumb zone: the question, Skip, and the two answers.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Was it worth it?", style = MaterialTheme.typography.titleMedium, color = C.ink, modifier = Modifier.weight(1f))
-            if (p.source == PaymentSource.SMS) Text(
-                "Not spending", style = MaterialTheme.typography.labelLarge, color = C.ink2,
-                modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { asking = true }.padding(horizontal = 14.dp, vertical = 14.dp),
-            )
-            Text(
-                "Skip", style = MaterialTheme.typography.labelLarge, color = C.ink2,
-                modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onDone).padding(horizontal = 14.dp, vertical = 14.dp),
-            )
+        // Thumb zone: side actions, then the question and the two big answers.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (p.source == PaymentSource.SMS) GhostButton("Not spending", icon = Icons.Outlined.Block) { asking = true }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Skip")
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(ButtonDefaults.IconSize))
+            }
         }
         Spacer(Modifier.height(6.dp))
+        Text("Was it worth it?", style = MaterialTheme.typography.titleMedium, color = C.ink)
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigChoice("✕  Regret", C.criticalSoft, C.criticalText) { a.setWorth(p.id, false); onDone() }
-            BigChoice("✓  Worth it", C.goodSoft, C.goodText) { a.setWorth(p.id, true); onDone() }
+            BigChoice("Regret", Icons.Filled.Close, C.criticalSoft, C.criticalText) { a.setWorth(p.id, false); onDone() }
+            BigChoice("Worth it", Icons.Filled.Check, C.goodSoft, C.goodText) { a.setWorth(p.id, true); onDone() }
         }
     }
 }
 
 @Composable
-private fun RowScope.BigChoice(label: String, fill: Color, ink: Color, onClick: () -> Unit) {
-    val shape = MaterialTheme.shapes.large
-    Box(
-        Modifier.weight(1f).height(64.dp).clip(shape).background(fill).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+private fun RowScope.BigChoice(label: String, icon: ImageVector, fill: Color, ink: Color, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.weight(1f).height(64.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
     ) {
-        Text(label, style = MaterialTheme.typography.titleMedium, color = ink)
+        Icon(icon, null, Modifier.size(24.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -221,7 +235,7 @@ private fun Done(s: UiState, today: LocalDate, a: ReviewActions) {
                 style = MaterialTheme.typography.bodyMedium, color = C.ink2,
             )
         }
-        PrimaryButton(if (reviewed) "Back to Today" else "Done for today", Modifier.padding(bottom = 16.dp)) {
+        PrimaryButton(if (reviewed) "Back to Today" else "Done for today", Modifier.padding(bottom = 16.dp), icon = if (reviewed) Icons.AutoMirrored.Filled.ArrowBack else Icons.Filled.Check) {
             if (!reviewed) a.markReviewed()
             a.nav(Tab.TODAY)
         }

@@ -2,7 +2,6 @@ package dev.expenselogger.probe.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +21,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,13 +86,13 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions) {
         val inPeriod = s.payments.filter { localDate(it.timeMillis) in r.period }
         Spacer(Modifier.height(16.dp))
         PaceCard(r)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(14.dp))
         if (cr != null && cr.stats.any { it.total > 0 }) {
             WhereItWent(cr) { sheet = it }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(14.dp))
         }
         Regrets(inPeriod, r)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(14.dp))
 
         sheet?.let { id ->
             val title = if (id == UNSORTED) "Unsorted" else s.categories.firstOrNull { it.id == id }?.name ?: ""
@@ -128,7 +131,6 @@ private fun PaceCard(r: Report) {
     val shape = MaterialTheme.shapes.extraLarge
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (level != null) statusSoft(level) else C.surface)
-            .then(if (level == null) Modifier.border(1.dp, C.line, shape) else Modifier)
             .padding(20.dp),
     ) {
         Text("$name · day $dayNo of ${p.days}", style = MaterialTheme.typography.labelMedium, color = C.ink2)
@@ -138,7 +140,7 @@ private fun PaceCard(r: Report) {
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            HeroNumber(money(r.spentPeriod), C.ink, Modifier.weight(1f, fill = false))
+            HeroNumber(money(r.spentPeriod), C.ink, Modifier.weight(1f, fill = false), maxSize = 44.sp)
             if (budget != null) {
                 Spacer(Modifier.width(8.dp))
                 Text("of ${money(budget)}", style = MaterialTheme.typography.bodyLarge.merge(Tnum), color = C.ink2, modifier = Modifier.padding(bottom = 10.dp))
@@ -183,7 +185,7 @@ private fun WhereItWent(cr: CategoryReport, onOpen: (String) -> Unit) {
     val segments: List<Pair<Color, Double>> = sorted.map { categoryColor(it.category!!.id) to it.total } +
         listOfNotNull(unsorted?.let { C.line to it.total })
 
-    Text("Where it went", style = MaterialTheme.typography.labelMedium, color = C.ink2)
+    Text("Where it went · tap a category", style = MaterialTheme.typography.labelMedium, color = C.ink2)
     Spacer(Modifier.height(10.dp))
     Canvas(Modifier.fillMaxWidth().height(14.dp)) {
         var x = 0f
@@ -195,12 +197,12 @@ private fun WhereItWent(cr: CategoryReport, onOpen: (String) -> Unit) {
         }
     }
     Spacer(Modifier.height(6.dp))
-    sorted.take(5).forEachIndexed { i, st ->
+    sorted.take(4).forEachIndexed { i, st ->
         if (i > 0) Hairline()
         val c = st.category!!
         val limit = c.monthlyLimit
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(c.id) }.padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onOpen(c.id) }.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Dot(categoryColor(c.id), 10.dp)
@@ -223,12 +225,13 @@ private fun WhereItWent(cr: CategoryReport, onOpen: (String) -> Unit) {
             )
             Spacer(Modifier.width(8.dp))
             Text("${(st.total / total * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink3, modifier = Modifier.width(34.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = C.ink2)
         }
     }
     if (unsorted != null) {
         Hairline()
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(UNSORTED) }.padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onOpen(UNSORTED) }.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Dot(C.line, 10.dp)
@@ -237,6 +240,7 @@ private fun WhereItWent(cr: CategoryReport, onOpen: (String) -> Unit) {
             Text(money(unsorted.total), style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2)
             Spacer(Modifier.width(8.dp))
             Text("${(unsorted.total / total * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink3, modifier = Modifier.width(34.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = C.ink2)
         }
     }
 }
@@ -248,7 +252,6 @@ private fun Regrets(inPeriod: List<Payment>, r: Report) {
     val shape = MaterialTheme.shapes.extraLarge
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (regrets.isEmpty()) C.surface else C.criticalSoft)
-            .then(if (regrets.isEmpty()) Modifier.border(1.dp, C.line, shape) else Modifier)
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Text("Not worth it", style = MaterialTheme.typography.labelMedium, color = C.ink2)
@@ -295,7 +298,7 @@ private fun ListLine(
     metaColor: Color = C.ink3,
     marker: String? = null,
 ) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (meta != null) {

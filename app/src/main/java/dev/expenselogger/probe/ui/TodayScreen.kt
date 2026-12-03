@@ -2,7 +2,6 @@ package dev.expenselogger.probe.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -34,6 +33,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -119,20 +129,19 @@ fun TodayContent(
                     if (s.scanning) "This takes a few seconds." else "Check Settings → Accounts & SIMs.",
                 )
                 else -> {
-                    Spacer(Modifier.height(16.dp))
-                    Text(today.format(dateFmt), style = MaterialTheme.typography.labelMedium, color = C.ink3)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(today.format(dateFmt), style = MaterialTheme.typography.labelMedium, color = C.ink2)
+                    Spacer(Modifier.height(8.dp))
                     Hero(r, onClick = a.editBudget)
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(14.dp))
                     WeekStrip(r, selected) { d -> selectedEpoch = (if (d == selected) today else d).toEpochDay() }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(10.dp))
                     DayHeader(selected, today, dayList, onBackToToday = { selectedEpoch = today.toEpochDay() })
-                    Spacer(Modifier.height(6.dp))
                     Hairline()
                     if (dayList.isEmpty()) {
                         Text(
                             if (selected == today) "Nothing spent today." else "Nothing spent that day.",
-                            style = MaterialTheme.typography.bodyMedium, color = C.ink3, modifier = Modifier.padding(vertical = 16.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.padding(vertical = 16.dp),
                         )
                     } else {
                         val shown = if (showAll) dayList else dayList.take(3)
@@ -142,14 +151,13 @@ fun TodayContent(
                             PaymentRow(p, s.categories, onClick = { open = p.id }, today = selected)
                         }
                         if (dayList.size > shown.size) {
-                            Hairline()
-                            Text(
-                                "Show ${dayList.size - shown.size} more", style = MaterialTheme.typography.labelLarge, color = C.ink2,
-                                modifier = Modifier.fillMaxWidth().clickable { showAll = true }.padding(vertical = 14.dp),
-                            )
+                            TextButton(onClick = { showAll = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                                Text("Show ${dayList.size - shown.size} more")
+                                Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(ButtonDefaults.IconSize))
+                            }
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
@@ -188,30 +196,41 @@ private fun Hero(r: Report, onClick: () -> Unit = {}) {
     val shape = MaterialTheme.shapes.extraLarge
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (level != null) statusSoft(level) else C.surface)
-            .then(if (level == null) Modifier.border(1.dp, C.line, shape) else Modifier)
             .clickable(onClickLabel = "Edit budget", onClick = onClick)
-            .padding(20.dp),
+            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
     ) {
         if (limit == null || left == null || level == null) {
-            Label("Spent today")
-            HeroNumber(money(r.spentToday), C.ink)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("Spent today")
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onClick) { Text("Set budget") }
+            }
+            HeroNumber(money(r.spentToday), C.ink, maxSize = 48.sp)
             Spacer(Modifier.height(6.dp))
-            Text("Set a monthly budget in Settings to get a daily limit.", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
+            Text("Set a monthly budget to get a daily limit.", style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.padding(end = 12.dp))
             return@Column
         }
         val over = left < 0
-        StatusChip(
-            level,
-            when (level) {
-                StatusLevel.GOOD -> "On track today"
-                StatusLevel.WARNING -> "Close to today's limit"
-                StatusLevel.CRITICAL -> "Over today's limit"
-            },
-        )
-        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusChip(
+                level,
+                when (level) {
+                    StatusLevel.GOOD -> "On track today"
+                    StatusLevel.WARNING -> "Close to today's limit"
+                    StatusLevel.CRITICAL -> "Over today's limit"
+                },
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onClick) {
+                Icon(Icons.Outlined.Edit, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text("Edit")
+            }
+        }
+        Column(Modifier.padding(end = 12.dp)) {
         Text(if (over) "Over by" else "Left for today", style = MaterialTheme.typography.labelMedium, color = C.ink2)
-        HeroNumber(money(if (over) -left else left), if (over) C.criticalText else C.ink)
-        Spacer(Modifier.height(12.dp))
+        HeroNumber(money(if (over) -left else left), if (over) C.criticalText else C.ink, maxSize = 48.sp)
+        Spacer(Modifier.height(8.dp))
         ThinProgress(
             fraction = if (limit <= 0) 1f else (r.spentToday / limit).toFloat(),
             color = statusColor(level),
@@ -224,9 +243,9 @@ private fun Hero(r: Report, onClick: () -> Unit = {}) {
         }
         val tomorrow = r.tomorrowAllowance
         if (tomorrow != null) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             Hairline()
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Tomorrow's limit", style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.weight(1f))
                 val dropped = tomorrow < limit - 0.5
@@ -236,6 +255,7 @@ private fun Hero(r: Report, onClick: () -> Unit = {}) {
                     color = if (dropped) C.criticalText else C.ink,
                 )
             }
+        }
         }
     }
 }
@@ -253,26 +273,26 @@ private fun WeekStrip(r: Report, selected: LocalDate, onSelect: (LocalDate) -> U
     val over = if (share == null) 0 else values.count { it > share }
     val top = maxOf(values.maxOrNull() ?: 0.0, share ?: 0.0).takeIf { it > 0 } ?: 1.0
     val critical = C.critical
-    val normal = C.ink3
+    val normal = C.ink2
     val todayInk = C.ink
     val lineInk = C.ink2
     val selIdx = days.indexOf(selected)
     val dimOthers = selected != r.today
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Last 7 days", style = MaterialTheme.typography.labelMedium, color = C.ink2, modifier = Modifier.weight(1f))
+            Text("Last 7 days", maxLines = 1, style = MaterialTheme.typography.labelMedium, color = C.ink2, modifier = Modifier.weight(1f))
             if (share != null) {
                 if (over > 0) { Dot(C.critical, 7.dp); Spacer(Modifier.width(6.dp)) }
                 Text(
-                    if (over == 0) "All under your daily share" else "$over over your daily share",
+                    if (over == 0) "All under daily share" else "$over over daily share",
                     style = MaterialTheme.typography.labelMedium, color = if (over > 0) C.criticalText else C.goodText,
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
       Box(Modifier.fillMaxWidth()) {
        Column(Modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(56.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(44.dp)) {
             val n = days.size
             val gap = 8.dp.toPx()
             val w = (size.width - gap * (n - 1)) / n
@@ -300,11 +320,11 @@ private fun WeekStrip(r: Report, selected: LocalDate, onSelect: (LocalDate) -> U
                     if (i == days.size - 1) "Today" else d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault()),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (isSel) FontWeight.Bold else null,
-                    color = if (isSel) C.ink else C.ink3,
+                    color = if (isSel) MaterialTheme.colorScheme.onSecondaryContainer else C.ink2,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
-                        .then(if (isSel) Modifier.background(C.surface2, MaterialTheme.shapes.small) else Modifier)
-                        .padding(vertical = 2.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                        .then(if (isSel) Modifier.background(MaterialTheme.colorScheme.secondaryContainer, CircleShape) else Modifier)
+                        .padding(vertical = 5.dp),
                 )
             }
         }
@@ -327,7 +347,7 @@ private val dayHeaderFmt = DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.get
 /** "Today's payments · 9" or "Saturday, 12 Dec · 5 · ₹3,400" with a way back to today. */
 @Composable
 private fun DayHeader(day: LocalDate, today: LocalDate, list: List<Payment>, onBackToToday: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         val title = when (day) {
             today -> "Today's payments"
             today.minusDays(1) -> "Yesterday"
@@ -340,10 +360,7 @@ private fun DayHeader(day: LocalDate, today: LocalDate, list: List<Payment>, onB
             modifier = Modifier.weight(1f),
         )
         if (day != today) {
-            Text(
-                "Back to today", style = MaterialTheme.typography.labelLarge, color = C.primary,
-                modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onBackToToday).padding(horizontal = 8.dp, vertical = 8.dp),
-            )
+            TextButton(onClick = onBackToToday) { Text("Back to today") }
         }
     }
 }
@@ -358,7 +375,7 @@ private fun Dock(s: UiState, todays: List<Payment>, today: LocalDate, onReview: 
     val reviewed = s.streaks?.reviewedToday == true
     val streak = s.streaks?.reviewDays ?: 0
     val streakText = if (streak >= 2) " · ${streak}-day streak" else ""
-    Column(Modifier.fillMaxWidth().background(C.background).padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().background(C.background).padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 8.dp)) {
         when {
             pending > 0 -> Text(
                 "$pending to rate · worth it or regret?$streakText",
@@ -367,13 +384,13 @@ private fun Dock(s: UiState, todays: List<Payment>, today: LocalDate, onReview: 
             reviewed -> StatusMark(StatusLevel.GOOD, "Today reviewed$streakText")
             else -> Text("All rated · close the day$streakText", style = MaterialTheme.typography.bodySmall, color = C.ink2)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!reviewed || pending > 0) {
-                PrimaryButton(if (pending > 0) "Review today" else "Close the day", Modifier.weight(1f).height(52.dp), onClick = onReview)
-                GhostButton("+ Cash", Modifier.width(104.dp).height(52.dp), onClick = onCash)
+                PrimaryButton(if (pending > 0) "Review today" else "Close the day", Modifier.weight(1f).height(52.dp), icon = Icons.AutoMirrored.Filled.ArrowForward, onClick = onReview)
+                GhostButton("Cash", Modifier.width(124.dp).height(52.dp), icon = Icons.Filled.Add, onClick = onCash)
             } else {
-                GhostButton("+ Add cash spend", Modifier.weight(1f).height(52.dp), onClick = onCash)
+                GhostButton("Add cash spend", Modifier.weight(1f).height(52.dp), icon = Icons.Filled.Add, onClick = onCash)
             }
         }
     }
