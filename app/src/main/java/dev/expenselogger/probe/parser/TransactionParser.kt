@@ -83,11 +83,12 @@ object TransactionParser {
     // your OTP" also say "debited"/"spent", so they are not caught here.
     private val otpWord = Regex("""\b(?:otp|one[- ]time password|verification code|passcode)\b""", I)
     private val hardFuture = Regex(
-        """will be debited|to be debited|would be debited|will be charged|pre-?debit|upcoming (?:payment|debit|emi)|has requested (?:money|payment|rs|inr|₹)|collect request|requested money|is requesting""",
+        // Future tense: "will be deducted from your A/C on 05/DEC", "AutoPay Alert! ... Ignore if paid".
+        """\b(?:will|to|would|shall) be (?:auto[- ]?)?(?:debited|deducted|charged|paid|processed|presented)\b|pre-?debit|upcoming (?:payment|debit|emi)|has requested (?:money|payment|rs|inr|₹)|collect request|requested money|is requesting|\bauto-?pay alert\b|\bignore if (?:already )?paid\b""",
         I,
     )
     private val softDue = Regex(
-        """\bis due\b|\bdue (?:on|date|by)\b|(?:amt|amount) due|\bmin(?:imum)?\.? due|\bstatement\b|\breminder\b|mandate (?:is )?(?:created|registered|set ?up)""",
+        """\bis due\b|\bdue (?:on|date|by)\b|(?:amt|amount) due|\bmin(?:imum)?\.? due|\bstatement\b|\breminder\b|mandate (?:is )?(?:created|registered|set ?up)|\bscheduled (?:for|on)\b|\bstanding instruction\b""",
         I,
     )
     private val failed = Regex(
@@ -116,7 +117,11 @@ object TransactionParser {
         """(?:payment|pymt)[^.]{0,40}(?:received|credited|successful)[^.]{0,60}\bcard\b|\breceived\b[^.]{0,40}\b(?:payment|pymt)\b[^.]{0,40}\bcard\b|towards (?:your )?[^.]{0,30}credit card|\bcard\b[^.]{0,30}\b(?:payment|pymt)\b[^.]{0,20}\breceived""",
         I,
     )
-    private val cardBillDebit = Regex("""credit ?card (?:bill|payment|dues)|\bcc ?(?:bill|payment)\b|card bill""", I)
+    // "Credit Card 8606 bill" / "credit card XX8606 payment": a masked card number may sit in between.
+    private val cardBillDebit = Regex(
+        """credit ?card(?:\s+(?:no\.?\s*)?[xX*#.]*[0-9]{2,6})?\s+(?:bill|payment|dues)|\bcc ?(?:bill|payment)\b|card bill""",
+        I,
+    )
     private val selfKeyword = Regex(
         """\bto self\b|\bself[- ]?(?:transfer|trf|a/?c|account)\b|\bown (?:a/?c|acct|account)\b|\bwithin your (?:own )?accounts?\b""",
         I,
