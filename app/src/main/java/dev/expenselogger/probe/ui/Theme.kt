@@ -1,11 +1,14 @@
 package dev.expenselogger.probe.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
+import android.os.Build
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -17,23 +20,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * App design tokens. A calm neutral base, one blue for actions and data, and reserved
- * status colours (good / warning / critical) that always come with an icon or label.
- * Fixed brand colours (no wallpaper-based dynamic colour) so the app looks the same every day.
+ * App design tokens on top of Material You. Neutral and accent colours come from the
+ * Material colour scheme (the phone's wallpaper on Android 12+), so the app feels native.
+ * Status colours (good / warning / critical) are fixed: their meaning must not change with
+ * the wallpaper, and they always come with an icon or label.
  */
 @Immutable
 data class AppColors(
+    /** Screen background (M3 surface). */
     val background: Color,
+    /** Cards and sheets (M3 surfaceContainerLow). */
     val surface: Color,
-    /** Slightly raised fill: chips, input wells, list separators. */
+    /** Slightly stronger fill: chips, input wells, tracks (M3 surfaceContainerHighest). */
     val surface2: Color,
     val ink: Color,
     val ink2: Color,
     val ink3: Color,
+    /** Dividers (M3 outlineVariant). */
     val line: Color,
     val primary: Color,
     val onPrimary: Color,
-    /** Soft primary fill for selected chips and highlights. */
+    /** Soft accent fill (M3 primaryContainer). */
     val primarySoft: Color,
     val good: Color,
     val goodText: Color,
@@ -45,54 +52,79 @@ data class AppColors(
     val criticalSoft: Color,
 )
 
-// Linear-style palette: near-monochrome, hairline borders, one indigo accent.
-// Colour only carries meaning (accent = action, green = fine, red = over).
-val LightAppColors = AppColors(
-    background = Color(0xFFFBFBFC), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF3F3F5),
-    ink = Color(0xFF0F1011), ink2 = Color(0xFF5F636B), ink3 = Color(0xFF9A9DA4), line = Color(0xFFE6E6EA),
-    primary = Color(0xFF5E6AD2), onPrimary = Color.White, primarySoft = Color(0xFFEEF0FD),
-    good = Color(0xFF2E9E6B), goodText = Color(0xFF1F7A50), goodSoft = Color(0xFFE8F5EE),
-    warning = Color(0xFFE2A100), warningSoft = Color(0xFFFFF6DB),
-    critical = Color(0xFFD93F3F), criticalText = Color(0xFFC93636), criticalSoft = Color(0xFFFCEBEB),
+private data class StatusColors(
+    val good: Color, val goodText: Color, val goodSoft: Color,
+    val warning: Color, val warningSoft: Color,
+    val critical: Color, val criticalText: Color, val criticalSoft: Color,
 )
 
-val DarkAppColors = AppColors(
-    background = Color(0xFF08090A), surface = Color(0xFF0F1011), surface2 = Color(0xFF18191B),
-    ink = Color(0xFFF7F8F8), ink2 = Color(0xFF8A8F98), ink3 = Color(0xFF62666D), line = Color(0xFF232427),
-    primary = Color(0xFF5E6AD2), onPrimary = Color.White, primarySoft = Color(0xFF1C1D33),
-    good = Color(0xFF4CB782), goodText = Color(0xFF4CB782), goodSoft = Color(0xFF13241B),
-    warning = Color(0xFFF2C94C), warningSoft = Color(0xFF2A2615),
-    critical = Color(0xFFEB5757), criticalText = Color(0xFFEB5757), criticalSoft = Color(0xFF2D1718),
+private val LightStatus = StatusColors(
+    good = Color(0xFF2E9E6B), goodText = Color(0xFF1F7A50), goodSoft = Color(0xFFE3F4EA),
+    warning = Color(0xFFE2A100), warningSoft = Color(0xFFFFF3D1),
+    critical = Color(0xFFD93F3F), criticalText = Color(0xFFBA2F2F), criticalSoft = Color(0xFFFCE8E7),
+)
+private val DarkStatus = StatusColors(
+    good = Color(0xFF4CB782), goodText = Color(0xFF6FCF9C), goodSoft = Color(0xFF173225),
+    warning = Color(0xFFF2C94C), warningSoft = Color(0xFF342D14),
+    critical = Color(0xFFEB5757), criticalText = Color(0xFFFF8A80), criticalSoft = Color(0xFF3B1A1A),
 )
 
-val LocalAppColors = staticCompositionLocalOf { LightAppColors }
+/** Fallback scheme (indigo seed) for phones without dynamic colour, and for screenshot tests. */
+val LightScheme = lightColorScheme(
+    primary = Color(0xFF4A56B9), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDFE0FF), onPrimaryContainer = Color(0xFF00105C),
+    secondary = Color(0xFF5B5D72), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE0E0F9), onSecondaryContainer = Color(0xFF181A2C),
+    tertiary = Color(0xFF77536D), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFD7F1), onTertiaryContainer = Color(0xFF2D1228),
+    error = Color(0xFFBA1A1A), onError = Color.White, errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
+    background = Color(0xFFFBF8FF), onBackground = Color(0xFF1B1B21),
+    surface = Color(0xFFFBF8FF), onSurface = Color(0xFF1B1B21),
+    surfaceVariant = Color(0xFFE3E1EC), onSurfaceVariant = Color(0xFF46464F),
+    outline = Color(0xFF767680), outlineVariant = Color(0xFFC7C5D0),
+    inverseSurface = Color(0xFF303036), inverseOnSurface = Color(0xFFF2EFF7), inversePrimary = Color(0xFFBCC2FF),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF5F2FA), surfaceContainer = Color(0xFFEFEDF4),
+    surfaceContainerHigh = Color(0xFFE9E7EF), surfaceContainerHighest = Color(0xFFE4E1E9),
+)
+val DarkScheme = darkColorScheme(
+    primary = Color(0xFFBCC2FF), onPrimary = Color(0xFF1A2678),
+    primaryContainer = Color(0xFF323E9F), onPrimaryContainer = Color(0xFFDFE0FF),
+    secondary = Color(0xFFC4C4DD), onSecondary = Color(0xFF2D2F42),
+    secondaryContainer = Color(0xFF434659), onSecondaryContainer = Color(0xFFE0E0F9),
+    tertiary = Color(0xFFE6BAD7), onTertiary = Color(0xFF44263D),
+    tertiaryContainer = Color(0xFF5D3C55), onTertiaryContainer = Color(0xFFFFD7F1),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF690005), errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF131318), onBackground = Color(0xFFE4E1E9),
+    surface = Color(0xFF131318), onSurface = Color(0xFFE4E1E9),
+    surfaceVariant = Color(0xFF46464F), onSurfaceVariant = Color(0xFFC7C5D0),
+    outline = Color(0xFF90909A), outlineVariant = Color(0xFF46464F),
+    inverseSurface = Color(0xFFE4E1E9), inverseOnSurface = Color(0xFF303036), inversePrimary = Color(0xFF4A56B9),
+    surfaceContainerLowest = Color(0xFF0E0E13), surfaceContainerLow = Color(0xFF1B1B21), surfaceContainer = Color(0xFF1F1F25),
+    surfaceContainerHigh = Color(0xFF2A292F), surfaceContainerHighest = Color(0xFF34343A),
+)
+
+private fun appColors(s: ColorScheme, st: StatusColors) = AppColors(
+    background = s.surface, surface = s.surfaceContainerLow, surface2 = s.surfaceContainerHighest,
+    ink = s.onSurface, ink2 = s.onSurfaceVariant, ink3 = s.outline, line = s.outlineVariant,
+    primary = s.primary, onPrimary = s.onPrimary, primarySoft = s.primaryContainer,
+    good = st.good, goodText = st.goodText, goodSoft = st.goodSoft,
+    warning = st.warning, warningSoft = st.warningSoft,
+    critical = st.critical, criticalText = st.criticalText, criticalSoft = st.criticalSoft,
+)
+
+val LocalAppColors = staticCompositionLocalOf { appColors(LightScheme, LightStatus) }
 
 /** Shorthand inside composables: `C.ink`, `C.primary`… */
 val C: AppColors
     @Composable get() = LocalAppColors.current
 
-private val AppTypography = Typography(
-    // The one big number per screen. Tight tracking, medium weight (Linear-style restraint).
-    displayLarge = TextStyle(fontSize = 64.sp, lineHeight = 68.sp, fontWeight = FontWeight.Medium, letterSpacing = (-2).sp),
-    displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.8).sp),
-    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp),
-    titleLarge = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
-    titleMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp),
-)
-
-private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(10.dp),
-    extraLarge = RoundedCornerShape(14.dp),
-)
+// Material 3 type scale, with one change: the big number gets tight tracking and medium weight.
+private val AppTypography = Typography().let { t ->
+    t.copy(
+        displayLarge = t.displayLarge.copy(fontWeight = FontWeight.Medium, letterSpacing = (-2).sp),
+        displaySmall = t.displaySmall.copy(fontWeight = FontWeight.Medium),
+    )
+}
 
 /** Tabular figures for amounts in lists, so columns of numbers line up. */
 val Tnum = TextStyle(fontFeatureSettings = "tnum")
@@ -117,29 +149,20 @@ private val CategoryDark = mapOf(
 fun categoryColor(id: String?): Color =
     (if (LocalDark.current) CategoryDark else CategoryLight)[id] ?: if (id == null) C.surface2 else C.ink3
 
+/**
+ * Material You: wallpaper-based colours on Android 12+ ([dynamic]); the indigo fallback
+ * scheme otherwise (and in screenshot tests, which pass dynamic = false).
+ */
 @Composable
-fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val c = if (dark) DarkAppColors else LightAppColors
-    val scheme = if (dark) {
-        darkColorScheme(
-            primary = c.primary, onPrimary = c.onPrimary, primaryContainer = c.primarySoft, onPrimaryContainer = c.ink,
-            background = c.background, onBackground = c.ink, surface = c.surface, onSurface = c.ink,
-            surfaceVariant = c.surface2, onSurfaceVariant = c.ink2, outline = c.ink3, outlineVariant = c.line,
-            surfaceContainer = c.surface, surfaceContainerLow = c.surface, surfaceContainerHigh = c.surface2,
-            surfaceContainerLowest = c.background, surfaceContainerHighest = c.surface2,
-            secondaryContainer = c.primarySoft, onSecondaryContainer = c.ink, error = c.critical,
-        )
-    } else {
-        lightColorScheme(
-            primary = c.primary, onPrimary = c.onPrimary, primaryContainer = c.primarySoft, onPrimaryContainer = c.ink,
-            background = c.background, onBackground = c.ink, surface = c.surface, onSurface = c.ink,
-            surfaceVariant = c.surface2, onSurfaceVariant = c.ink2, outline = c.ink3, outlineVariant = c.line,
-            surfaceContainer = c.surface, surfaceContainerLow = c.surface, surfaceContainerHigh = c.surface2,
-            surfaceContainerLowest = c.background, surfaceContainerHighest = c.surface2,
-            secondaryContainer = c.primarySoft, onSecondaryContainer = c.ink, error = c.critical,
-        )
+fun AppTheme(dark: Boolean = isSystemInDarkTheme(), dynamic: Boolean = true, content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val scheme = when {
+        dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        dark -> DarkScheme
+        else -> LightScheme
     }
+    val c = appColors(scheme, if (dark) DarkStatus else LightStatus)
     androidx.compose.runtime.CompositionLocalProvider(LocalAppColors provides c, LocalDark provides dark) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
+        MaterialTheme(colorScheme = scheme, typography = AppTypography, content = content)
     }
 }

@@ -31,6 +31,25 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Message
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.LaunchedEffect
@@ -77,8 +96,11 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // =====================================================================================
-// Shared building blocks, Linear-style: flat surfaces, 1px hairlines, small radii, text
-// over decoration, colour only for meaning. Screens use these so the app reads as one product.
+// Shared building blocks on Material 3 (Material You). Screens use these so the app reads
+// as one product. Visual grammar, so nothing is ambiguous on a touch screen:
+//  - Actions are filled shapes: PrimaryButton (filled), GhostButton (tonal), with icons where useful.
+//  - Tappable text is in the accent colour (TextButton); grey text is never an action.
+//  - Cards are containers; tappable rows end in a chevron or a switch.
 // =====================================================================================
 
 /** "SWIGGY LIMITED" -> "Swiggy Limited"; short all-caps brands stay ("PVR"). Null -> "Unknown payee". */
@@ -114,7 +136,7 @@ fun greeting(hour: Int = java.time.LocalTime.now().hour) = when (hour) {
     else -> "Good evening"
 }
 
-/** Flat surface with a hairline border: the basic container. */
+/** Material filled card: the basic container. Pass [onClick] only for cards that act as a button. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -123,18 +145,12 @@ fun AppCard(
     color: Color = C.surface,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = MaterialTheme.shapes.large
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(color)
-            .border(1.dp, C.line, shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(padding),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        content = content,
-    )
+    val colors = CardDefaults.cardColors(containerColor = color)
+    val inner: @Composable ColumnScope.() -> Unit = {
+        Column(Modifier.fillMaxWidth().padding(padding), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+    if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth(), colors = colors, content = inner)
+    else Card(modifier = modifier.fillMaxWidth(), colors = colors, content = inner)
 }
 
 /** Small secondary-ink heading above a group, with an optional text action. */
@@ -148,7 +164,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = 
 
 @Composable
 fun Hairline(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(1.dp).background(C.line))
+    HorizontalDivider(modifier, color = C.line)
 }
 
 @Composable
@@ -165,15 +181,14 @@ fun EmptyState(emoji: String, title: String, body: String, modifier: Modifier = 
     }
 }
 
-/** Outlined label. */
+/** Small filled label (information, not a button). */
 @Composable
-fun Pill(text: String, modifier: Modifier = Modifier, fill: Color = Color.Transparent, ink: Color = C.ink2) {
-    val shape = MaterialTheme.shapes.small
+fun Pill(text: String, modifier: Modifier = Modifier, fill: Color = C.surface2, ink: Color = C.ink2) {
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
         color = ink,
-        modifier = modifier.clip(shape).background(fill).border(1.dp, C.line, shape).padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = modifier.clip(MaterialTheme.shapes.small).background(fill).padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
 
@@ -181,7 +196,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, fill: Color = Color.Transp
 @Composable
 fun Avatar(category: Category?, payee: String?, size: Dp = 32.dp) {
     Box(
-        Modifier.size(size).clip(MaterialTheme.shapes.medium).background(C.surface2),
+        Modifier.size(size).clip(CircleShape).background(C.surface2),
         contentAlignment = Alignment.Center,
     ) {
         Text(payeeTitle(payee).take(1), style = MaterialTheme.typography.labelLarge, color = C.ink2)
@@ -208,18 +223,16 @@ fun CategoryBadge(category: Category?, auto: Boolean = false, onClick: (() -> Un
     }
 }
 
-/** Category tile: soft fill in the category's colour, payee initial in ink. Uncategorised = dashed-looking grey. */
+/** Round category avatar: soft fill in the category's colour, payee initial. Uncategorised = neutral fill. */
 @Composable
-fun CategoryTile(categoryId: String?, payee: String?, size: Dp = 36.dp) {
+fun CategoryTile(categoryId: String?, payee: String?, size: Dp = 40.dp) {
     val c = categoryColor(categoryId)
-    val shape = MaterialTheme.shapes.medium
     Box(
-        Modifier.size(size).clip(shape)
-            .background(if (categoryId == null) C.surface else c.copy(alpha = if (LocalDark.current) 0.28f else 0.18f))
-            .then(if (categoryId == null) Modifier.border(1.dp, C.line, shape) else Modifier),
+        Modifier.size(size).clip(CircleShape)
+            .background(if (categoryId == null) C.surface2 else c.copy(alpha = if (LocalDark.current) 0.32f else 0.22f)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(payeeTitle(payee).take(1), style = MaterialTheme.typography.labelLarge, color = if (categoryId == null) C.ink3 else C.ink)
+        Text(payeeTitle(payee).take(1), style = MaterialTheme.typography.titleMedium, color = if (categoryId == null) C.ink2 else C.ink)
     }
 }
 
@@ -280,79 +293,58 @@ fun CategoryGrid(categories: List<Category>, selectedId: String?, onPick: (Categ
     }
 }
 
+/** Material filter chip; [dot] shows a category colour, selected chips get a check. */
 @Composable
 fun Chip(label: String, selected: Boolean, dot: Color? = null, onClick: () -> Unit) {
-    val shape = MaterialTheme.shapes.small
-    Row(
-        Modifier
-            .heightIn(min = 40.dp)
-            .clip(shape)
-            .background(if (selected) C.primarySoft else Color.Transparent)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) C.primary else C.line, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (dot != null) {
-            Dot(dot, 8.dp)
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) C.ink else C.ink2)
-    }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = when {
+            selected -> ({ Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) })
+            dot != null -> ({ Dot(dot, 8.dp) })
+            else -> null
+        },
+    )
 }
 
 /** Two-way segmented choice: Regret | Worth it. Tapping the active side clears it. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorthToggle(worth: Boolean?, onChange: (Boolean?) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Segment("Regret", worth == false, C.criticalSoft, C.criticalText) { onChange(if (worth == false) null else false) }
-        Segment("Worth it", worth == true, C.goodSoft, C.goodText) { onChange(if (worth == true) null else true) }
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        val items = listOf(Triple("Regret", false, Icons.Filled.Close), Triple("Worth it", true, Icons.Filled.Check))
+        items.forEachIndexed { i, (label, value, icon) ->
+            val good = value
+            SegmentedButton(
+                selected = worth == value,
+                onClick = { onChange(if (worth == value) null else value) },
+                shape = SegmentedButtonDefaults.itemShape(i, items.size),
+                icon = { SegmentedButtonDefaults.Icon(worth == value) { Icon(icon, null, Modifier.size(SegmentedButtonDefaults.IconSize)) } },
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = if (good) C.goodSoft else C.criticalSoft,
+                    activeContentColor = if (good) C.goodText else C.criticalText,
+                ),
+            ) { Text(label) }
+        }
     }
 }
 
+/** Main action: Material filled button, full width. */
 @Composable
-private fun RowScope.Segment(label: String, selected: Boolean, fill: Color, ink: Color, onClick: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
-    Box(
-        Modifier
-            .weight(1f)
-            .heightIn(min = 44.dp)
-            .clip(shape)
-            .background(if (selected) fill else Color.Transparent)
-            .border(1.dp, if (selected) ink.copy(alpha = 0.5f) else C.line, shape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) ink else C.ink2)
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, onClick: () -> Unit) {
+    Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)) }
+        Text(text)
     }
 }
 
-/** Primary full-width button in the accent colour. */
+/** Secondary action: Material tonal button (a soft filled shape, so it reads as a button). */
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
-    Box(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(shape)
-            .background(if (enabled) C.primary else C.surface2)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) C.onPrimary else C.ink3)
-    }
-}
-
-/** Secondary button: hairline outline. */
-@Composable
-fun GhostButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
-    Box(
-        modifier.heightIn(min = 44.dp).clip(shape).border(1.dp, C.line, shape).clickable(onClick = onClick).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = C.ink)
+fun GhostButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp)) {
+        if (icon != null) { Icon(icon, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)) }
+        Text(text)
     }
 }
 
@@ -407,8 +399,6 @@ fun PaymentSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
-        containerColor = C.surface,
-        shape = MaterialTheme.shapes.extraLarge,
     ) {
         // Scrolls on small screens. No text field here: see NoteDialog.
         Column(
@@ -453,17 +443,22 @@ fun PaymentSheet(
             }
             if (message != null) {
                 if (showMessage) MessagePreview(message, maxLines = 12)
-                else Text(
-                    "Show the SMS", style = MaterialTheme.typography.labelLarge, color = C.ink2,
-                    modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { showMessage = true }.padding(vertical = 8.dp),
-                )
+                else TextButton(onClick = { showMessage = true }, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
+                    Icon(Icons.AutoMirrored.Outlined.Message, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Show the SMS")
+                }
             }
             // Thumb zone: the "this is wrong" actions sit last.
             if (onNotSpending != null) {
-                GhostButton("Not spending…", Modifier.fillMaxWidth().height(48.dp), onClick = onNotSpending)
+                GhostButton("Not spending…", Modifier.fillMaxWidth(), icon = Icons.Outlined.Block, onClick = onNotSpending)
             }
             if (payment.source == PaymentSource.CASH) {
-                TextButton(onClick = { onDeleteCash(); onDismiss() }) { Text("Delete cash entry", color = C.criticalText) }
+                TextButton(onClick = { onDeleteCash(); onDismiss() }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Icon(Icons.Outlined.Delete, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Delete cash entry")
+                }
             }
         }
     }
@@ -541,19 +536,17 @@ fun NoteDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit)
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = C.surface,
-        shape = MaterialTheme.shapes.extraLarge,
-        title = { Text("Note", style = MaterialTheme.typography.titleLarge) },
+        title = { Text("Note") },
         text = {
             OutlinedTextField(
                 text, { text = it }, singleLine = true, placeholder = { Text("e.g. Uber bike to office") },
-                shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onSave(text) }),
             )
         },
         confirmButton = { TextButton(onClick = { onSave(text) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = C.ink2) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
     LaunchedEffect(Unit) { focus.requestFocus() }
 }

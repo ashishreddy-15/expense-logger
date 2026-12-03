@@ -25,7 +25,7 @@ class MainScreensScreenshotTest {
 
     private fun shot(name: String, dark: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
         captureRoboImage("build/screenshots/$name.png") {
-            AppTheme(dark = dark) { Column(Modifier.fillMaxSize().background(C.background)) { content() } }
+            AppTheme(dark = dark, dynamic = false) { Column(Modifier.fillMaxSize().background(C.background)) { content() } }
         }
 
     @Composable

@@ -25,7 +25,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -104,8 +109,6 @@ fun NotSpendingSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = C.surface,
-        shape = MaterialTheme.shapes.extraLarge,
     ) {
         NotSpendingContent(payee, message, onPick)
     }
@@ -123,10 +126,10 @@ fun NotSpendingContent(
     var likeThis by rememberSaveable { mutableStateOf(true) }
     var alwaysPayee by rememberSaveable { mutableStateOf(payee != null) }
     Column(
-        Modifier.background(C.surface).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+        Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Why isn't this spending?", style = MaterialTheme.typography.titleLarge, color = C.ink)
+        Text("Why isn't this spending?", style = MaterialTheme.typography.headlineSmall, color = C.ink)
         Text("It won't count toward today or the month.", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
         Spacer(Modifier.height(4.dp))
         Option(
@@ -147,7 +150,7 @@ fun NotSpendingContent(
         }
         if (message != null) MessagePreview(message)
         Spacer(Modifier.height(4.dp))
-        PrimaryButton("Don't count it", Modifier.fillMaxWidth().height(52.dp)) {
+        PrimaryButton("Don't count it", Modifier.fillMaxWidth().height(52.dp), icon = Icons.Outlined.Block) {
             val always = when (reason) {
                 NotSpendingReason.NOT_PAYMENT -> likeThis
                 NotSpendingReason.OWN_MONEY -> alwaysPayee
@@ -158,6 +161,7 @@ fun NotSpendingContent(
     }
 }
 
+/** A radio choice as a Material list row; the selected one gets a soft accent fill. */
 @Composable
 private fun Option(
     title: String,
@@ -166,41 +170,31 @@ private fun Option(
     onSelect: () -> Unit,
     extra: @Composable () -> Unit = {},
 ) {
-    val shape = MaterialTheme.shapes.large
     Column(
-        Modifier.fillMaxWidth().clip(shape)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) C.primary else C.line, shape)
-            .background(if (selected) C.primarySoft else C.surface)
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+            .background(if (selected) C.primarySoft else C.surface2.copy(alpha = 0.5f))
             .selectable(selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = selected, onClick = null, modifier = Modifier.size(48.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = C.ink)
+                Text(title, style = MaterialTheme.typography.titleMedium, color = C.ink)
                 Text(body, style = MaterialTheme.typography.bodyMedium, color = C.ink2)
             }
-            Spacer(Modifier.width(12.dp))
-            Radio(selected)
         }
-        if (selected) extra()
+        if (selected) Box(Modifier.padding(start = 48.dp)) { extra() }
     }
-}
-
-@Composable
-private fun Radio(selected: Boolean) {
-    Box(
-        Modifier.size(20.dp).clip(CircleShape).border(1.5.dp, if (selected) C.primary else C.ink3, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) { if (selected) Box(Modifier.size(10.dp).clip(CircleShape).background(C.primary)) }
 }
 
 @Composable
 private fun SwitchLine(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 40.dp).clickable(role = Role.Switch) { onChange(!checked) },
+        Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp).clickable(role = Role.Switch) { onChange(!checked) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = C.ink, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(8.dp))
         Switch(checked = checked, onCheckedChange = null)
     }
 }
@@ -215,7 +209,7 @@ fun MessagePreview(body: String, maxLines: Int = 6) {
     )
 }
 
-/** "Marked not a payment · Undo" above the bottom bar for a few seconds. */
+/** "Marked not a payment · Undo": a Material snackbar above the bottom bar for a few seconds. */
 @Composable
 fun UndoBar(label: String?, onUndo: () -> Unit, onTimeout: () -> Unit, modifier: Modifier = Modifier) {
     var shown by remember { mutableStateOf(label) }
@@ -230,16 +224,9 @@ fun UndoBar(label: String?, onUndo: () -> Unit, onTimeout: () -> Unit, modifier:
         visible = label != null, modifier = modifier,
         enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
     ) {
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(MaterialTheme.shapes.large)
-                .background(C.ink).padding(start = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(shown.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = C.background, modifier = Modifier.weight(1f))
-            Text(
-                "Undo", style = MaterialTheme.typography.labelLarge, color = C.background,
-                modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onUndo).padding(horizontal = 16.dp, vertical = 14.dp),
-            )
-        }
+        Snackbar(
+            modifier = Modifier.padding(12.dp),
+            action = { TextButton(onClick = onUndo) { Text("Undo") } },
+        ) { Text(shown.orEmpty()) }
     }
 }

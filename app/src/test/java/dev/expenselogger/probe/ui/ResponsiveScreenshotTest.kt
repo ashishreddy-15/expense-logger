@@ -25,7 +25,7 @@ class ResponsiveScreenshotTest {
 
     private fun shot(name: String, content: @Composable ColumnScope.() -> Unit) =
         captureRoboImage("build/screenshots/$name.png") {
-            AppTheme(dark = false) {
+            AppTheme(dark = false, dynamic = false) {
                 Box(Modifier.fillMaxSize().background(C.background)) {
                     Column(Modifier.align(Alignment.TopCenter).widthIn(max = MAX_CONTENT_WIDTH).fillMaxSize()) { content() }
                 }

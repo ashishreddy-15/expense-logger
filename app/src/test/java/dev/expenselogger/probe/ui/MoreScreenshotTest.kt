@@ -57,7 +57,7 @@ class MoreScreenshotTest {
     private val perms = PermissionActions({}, {}, {}, {}, {}, {})
 
     private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
-        captureRoboImage("build/screenshots/$name.png") { AppTheme(dark = dark) { content() } }
+        captureRoboImage("build/screenshots/$name.png") { AppTheme(dark = dark, dynamic = false) { content() } }
     }
 
     private val home: @Composable () -> Unit = { MoreHome(state.copy(hasPostNotifications = true), PaddingValues(), {}, {}, {}) }

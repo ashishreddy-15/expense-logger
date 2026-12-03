@@ -22,6 +22,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -132,95 +148,42 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
     }
 }
 
-/** Today · Month · Settings, in the thumb zone. Active item in ink, others muted. */
+/** Today · Month · Settings: Material navigation bar, in the thumb zone. */
 @Composable
 fun BottomBar(tab: Tab, onTab: (Tab) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(C.background).navigationBarsPadding()) {
-        Hairline()
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(Tab.TODAY, Tab.INSIGHTS, Tab.MORE).forEach { t ->
-                val selected = t == tab
-                val ink = if (selected) C.ink else C.ink3
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.medium).clickable { onTab(t) }
-                        .semantics { contentDescription = t.label },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    when (t) {
-                        Tab.TODAY -> TodayIcon(ink, selected)
-                        Tab.INSIGHTS -> MonthIcon(ink)
-                        else -> GearIcon(ink = ink)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(t.label, style = MaterialTheme.typography.labelSmall, color = ink)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TodayIcon(ink: Color, filled: Boolean) {
-    Canvas(Modifier.size(20.dp)) {
-        drawCircle(ink, radius = size.minDimension * 0.42f, style = Stroke(1.6.dp.toPx()))
-        drawCircle(ink, radius = size.minDimension * if (filled) 0.2f else 0.12f)
-    }
-}
-
-@Composable
-private fun MonthIcon(ink: Color) {
-    Canvas(Modifier.size(20.dp)) {
-        val sw = 2.dp.toPx()
-        val base = size.height * 0.9f
-        listOf(0.2f to 0.45f, 0.5f to 0.8f, 0.8f to 0.6f).forEach { (x, h) ->
-            drawLine(ink, Offset(size.width * x, base), Offset(size.width * x, base - size.height * h * 0.85f), sw, StrokeCap.Round)
-        }
-    }
-}
-
-/** Minimal line gear (no icon library in the project). */
-@Composable
-fun GearIcon(modifier: Modifier = Modifier, ink: Color = C.ink2) {
-    Canvas(modifier.size(20.dp)) {
-        val c = Offset(size.width / 2, size.height / 2)
-        val sw = 1.6.dp.toPx()
-        drawCircle(ink, radius = size.minDimension * 0.30f, center = c, style = Stroke(sw))
-        drawCircle(ink, radius = size.minDimension * 0.11f, center = c, style = Stroke(sw))
-        repeat(8) { i ->
-            val a = Math.toRadians(i * 45.0)
-            val r1 = size.minDimension * 0.34f
-            val r2 = size.minDimension * 0.47f
-            drawLine(
-                ink,
-                Offset(c.x + (r1 * cos(a)).toFloat(), c.y + (r1 * sin(a)).toFloat()),
-                Offset(c.x + (r2 * cos(a)).toFloat(), c.y + (r2 * sin(a)).toFloat()),
-                strokeWidth = sw * 1.6f, cap = StrokeCap.Round,
+    NavigationBar {
+        listOf(Tab.TODAY, Tab.INSIGHTS, Tab.MORE).forEach { t ->
+            val selected = t == tab
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onTab(t) },
+                icon = {
+                    Icon(
+                        when (t) {
+                            Tab.TODAY -> if (selected) Icons.Filled.Today else Icons.Outlined.Today
+                            Tab.INSIGHTS -> if (selected) Icons.Filled.BarChart else Icons.Outlined.BarChart
+                            else -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
+                        },
+                        contentDescription = null,
+                    )
+                },
+                label = { Text(t.label) },
             )
         }
     }
 }
 
-/** Header for pages: optional back chevron + title + optional trailing action. */
+/** Header for pages: Material top app bar with optional back arrow + title + optional trailing actions. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageHeader(title: String, onBack: (() -> Unit)?, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack == null) {
-            Spacer(Modifier.width(16.dp))
-        } else {
-            Box(
-                Modifier.size(48.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onBack).semantics { contentDescription = "Back" },
-                contentAlignment = Alignment.Center,
-            ) {
-                val ink = C.ink
-                Canvas(Modifier.size(16.dp)) {
-                    val sw = 1.8.dp.toPx()
-                    drawLine(ink, Offset(size.width * 0.65f, size.height * 0.15f), Offset(size.width * 0.3f, size.height * 0.5f), sw, StrokeCap.Round)
-                    drawLine(ink, Offset(size.width * 0.3f, size.height * 0.5f), Offset(size.width * 0.65f, size.height * 0.85f), sw, StrokeCap.Round)
-                }
-            }
-        }
-        Text(title, style = MaterialTheme.typography.titleLarge, color = C.ink, modifier = Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.End) { trailing() }
-    }
+    TopAppBar(
+        title = { Text(title) },
+        navigationIcon = {
+            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+        },
+        actions = { trailing() },
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = C.background),
+    )
 }
