@@ -62,6 +62,7 @@ import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.Payment
 import dev.expenselogger.probe.parser.NotSpendingReason
+import dev.expenselogger.probe.ui.more.Field
 import dev.expenselogger.probe.util.money
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -120,7 +121,7 @@ fun TodayContent(
 
     Column(Modifier.fillMaxSize().padding(pad)) {
         // Reading area (top). Everything you tap regularly is in the dock below.
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Gutter)) {
             when {
                 !s.hasSms -> EmptyState("", "Allow reading bank SMS", "Payments are read from your bank SMS. Nothing leaves this phone.") {
                     PrimaryButton("Allow SMS access", onClick = a.allowSms)
@@ -130,9 +131,7 @@ fun TodayContent(
                     if (s.scanning) "This takes a few seconds." else "Check Settings → Accounts & SIMs.",
                 )
                 else -> {
-                    Spacer(Modifier.height(4.dp))
-                    Text(today.format(dateFmt), style = MaterialTheme.typography.labelMedium, color = C.ink2)
-                    Spacer(Modifier.height(8.dp))
+                    TopLine(today.format(dateFmt))
                     Hero(r, onClick = a.editBudget)
                     Spacer(Modifier.height(14.dp))
                     WeekStrip(r, selected) { d -> selectedEpoch = (if (d == selected) today else d).toEpochDay() }
@@ -152,10 +151,7 @@ fun TodayContent(
                             PaymentRow(p, s.categories, onClick = { open = p.id }, today = selected)
                         }
                         if (dayList.size > shown.size) {
-                            TextButton(onClick = { showAll = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                                Text("Show ${dayList.size - shown.size} more")
-                                Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(ButtonDefaults.IconSize))
-                            }
+                            LinkButton("Show ${dayList.size - shown.size} more", Modifier.align(Alignment.CenterHorizontally), trailingIcon = Icons.Filled.KeyboardArrowDown, onClick = { showAll = true })
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -197,16 +193,15 @@ private fun Hero(r: Report, onClick: () -> Unit = {}) {
     val shape = MaterialTheme.shapes.extraLarge
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (level != null) statusSoft(level) else C.surface)
-            .clickable(onClickLabel = "Edit budget", onClick = onClick)
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
     ) {
         if (limit == null || left == null || level == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Label("Spent today")
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onClick) { Text("Set budget") }
+                LinkButton("Set budget", onClick = onClick)
             }
-            HeroNumber(money(r.spentToday), C.ink, maxSize = 48.sp)
+            HeroNumber(money(r.spentToday), C.ink)
             Spacer(Modifier.height(6.dp))
             Text("Set a monthly budget to get a daily limit.", style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.padding(end = 12.dp))
             return@Column
@@ -222,15 +217,11 @@ private fun Hero(r: Report, onClick: () -> Unit = {}) {
                 },
             )
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onClick) {
-                Icon(Icons.Outlined.Edit, null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text("Edit")
-            }
+            LinkButton("Edit", icon = Icons.Outlined.Edit, onClick = onClick)
         }
         Column(Modifier.padding(end = 12.dp)) {
         Text(if (over) "Over by" else "Left for today", style = MaterialTheme.typography.labelMedium, color = C.ink2)
-        HeroNumber(money(if (over) -left else left), if (over) C.criticalText else C.ink, maxSize = 48.sp)
+        HeroNumber(money(if (over) -left else left), if (over) C.criticalText else C.ink)
         Spacer(Modifier.height(8.dp))
         ThinProgress(
             fraction = if (limit <= 0) 1f else (r.spentToday / limit).toFloat(),
@@ -250,7 +241,7 @@ private fun Hero(r: Report, onClick: () -> Unit = {}) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Tomorrow's limit", style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.weight(1f))
                 val dropped = tomorrow < limit - 0.5
-                if (dropped) Text("▼ ", style = MaterialTheme.typography.bodyMedium, color = C.criticalText)
+                if (dropped) TrendIcon(up = false, tint = C.criticalText)
                 Text(
                     money(tomorrow), style = MaterialTheme.typography.titleMedium.merge(Tnum),
                     color = if (dropped) C.criticalText else C.ink,
@@ -281,13 +272,14 @@ private fun WeekStrip(r: Report, selected: LocalDate, onSelect: (LocalDate) -> U
     val dimOthers = selected != r.today
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Last 7 days", maxLines = 1, style = MaterialTheme.typography.labelMedium, color = C.ink2, modifier = Modifier.weight(1f))
+            SectionTitle("Last 7 days", Modifier.weight(1f)) {
             if (share != null) {
                 if (over > 0) { Dot(C.critical, 7.dp); Spacer(Modifier.width(6.dp)) }
                 Text(
                     if (over == 0) "All under daily share" else "$over over daily share",
                     style = MaterialTheme.typography.labelMedium, color = if (over > 0) C.criticalText else C.goodText,
                 )
+            }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -355,13 +347,12 @@ private fun DayHeader(day: LocalDate, today: LocalDate, list: List<Payment>, onB
             else -> day.format(dayHeaderFmt)
         }
         val total = list.sumOf { it.amount }
-        Text(
+        SectionTitle(
             title + (if (list.isNotEmpty()) " · ${list.size}" else "") + (if (day != today && list.isNotEmpty()) " · ${money(total)}" else ""),
-            style = MaterialTheme.typography.labelMedium, color = if (day == today) C.ink2 else C.ink,
-            modifier = Modifier.weight(1f),
+            Modifier.weight(1f),
         )
         if (day != today) {
-            TextButton(onClick = onBackToToday) { Text("Back to today") }
+            LinkButton("Back to today", onClick = onBackToToday)
         }
     }
 }
@@ -376,19 +367,19 @@ private fun Dock(s: UiState, todays: List<Payment>, today: LocalDate, onReview: 
     val reviewed = s.streaks?.reviewedToday == true
     val streak = s.streaks?.reviewDays ?: 0
     val streakText = if (streak >= 2) " · ${streak}-day streak" else ""
-    Column(Modifier.fillMaxWidth().background(C.background).padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().background(C.background).padding(horizontal = Dimens.Gutter).padding(top = 6.dp, bottom = 8.dp)) {
         when {
             pending > 0 -> Text(
                 "$pending to rate · worth it or regret?$streakText",
                 style = MaterialTheme.typography.bodySmall, color = C.ink2,
             )
             reviewed -> StatusMark(StatusLevel.GOOD, "Today reviewed$streakText")
-            else -> Text("All rated · close the day$streakText", style = MaterialTheme.typography.bodySmall, color = C.ink2)
+            else -> Text("All rated · done for today$streakText", style = MaterialTheme.typography.bodySmall, color = C.ink2)
         }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!reviewed || pending > 0) {
-                PrimaryButton(if (pending > 0) "Review today" else "Close the day", Modifier.weight(1f), icon = Icons.Outlined.RateReview, onClick = onReview)
+                PrimaryButton(if (pending > 0) "Review today" else "Done for today", Modifier.weight(1f), icon = Icons.Outlined.RateReview, onClick = onReview)
                 GhostButton("Cash", Modifier.width(124.dp), icon = Icons.Filled.Add, onClick = onCash)
             } else {
                 GhostButton("Add cash spend", Modifier.weight(1f), icon = Icons.Filled.Add, onClick = onCash)
@@ -408,19 +399,15 @@ fun CashSheet(categories: List<Category>, onDismiss: () -> Unit, onAdd: (Double,
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = C.surface, shape = MaterialTheme.shapes.extraLarge,
+        containerColor = C.surface,
     ) {
         Column(
             Modifier.verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+                .padding(horizontal = Dimens.Gutter).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Add cash spend", style = MaterialTheme.typography.titleLarge, color = C.ink)
-            OutlinedTextField(
-                amount, { v -> amount = v.filter { it.isDigit() || it == '.' } },
-                label = { Text("Amount (₹)") }, singleLine = true, shape = MaterialTheme.shapes.medium,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
-            )
+            SheetTitle("Add cash spend")
+            Field("Amount", amount, { amount = it }, prefix = "₹", numeric = true)
             OutlinedTextField(
                 who, { who = it }, label = { Text("What or who (optional)") }, singleLine = true,
                 shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(),
@@ -432,4 +419,12 @@ fun CashSheet(categories: List<Category>, onDismiss: () -> Unit, onAdd: (Double,
             }
         }
     }
+}
+
+/** Top line of Today and Month: the date / period, so the tabs line up. */
+@Composable
+internal fun TopLine(text: String) {
+    Spacer(Modifier.height(4.dp))
+    Text(text, style = MaterialTheme.typography.labelMedium, color = C.ink2)
+    Spacer(Modifier.height(8.dp))
 }
