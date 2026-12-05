@@ -57,3 +57,40 @@ category.
 - Works offline; handles missing/deleted messages gracefully ("Original message
   unavailable").
 - Body is not logged or shared beyond the device.
+
+## 3. Track savings and investments (mutual funds, SIPs, etc.)
+
+**Problem.** Money moved into mutual funds, SIPs, stocks, FD/RD, PPF or NPS
+currently looks like spending (or is ignored), so it either blows the budget or
+disappears. There's no view of how much you're saving or investing each month.
+
+**Goal.** Treat investing as its own thing: not counted as spending, but
+tracked as savings so you can see your savings rate and what's going where.
+
+**Proposal**
+- Add a third kind of transaction alongside spending / not counted:
+  **Savings & investments**, with subtypes (Mutual fund / SIP, Stocks, FD/RD,
+  PPF/NPS, Gold, Other).
+- Auto-detect from SMS where possible (e.g. SIP debit, AMC/broker/NACH
+  mandates, "units allotted"), and let the user mark/re-mark in Review. Reuse
+  the existing marks/not-spending flow.
+- Excluded from budget pace and "left to spend", but shown in the month view:
+  **Saved/invested this month**, **savings rate** (invested ÷ income, if income
+  is tracked), and a per-type breakdown.
+- Optional: monthly savings goal with a progress bar (e.g. "Invest ₹X/month"),
+  and a nudge if a recurring SIP didn't debit.
+
+**Out of scope (for now).** Portfolio value, returns/NAV, or syncing with fund
+platforms. Only track money put in, based on SMS and manual entries.
+
+**Acceptance criteria**
+- A SIP debit doesn't reduce "left to spend" or trigger overspend alerts.
+- Month view shows total invested and a per-type split.
+- User can reclassify any transaction to/from Savings & investments in Review.
+- Unit tests for SMS detection of common SIP/mutual fund debit formats.
+
+**Open questions**
+- Is income tracked today? If not, show savings rate only when it's set.
+- Should withdrawals/redemptions (credits) reduce the invested total?
+- Relationship to the fixed-bills idea (#1): a SIP is a recurring fixed outflow
+  too; share the "set aside up front" logic if possible.
