@@ -91,11 +91,25 @@ class MoreScreenshotTest {
         val report = dev.expenselogger.probe.insights.Insights.report(events, base.budget.copy(monthlyBudget = 45_000.0), t, java.time.ZoneId.systemDefault(), cs)
         base.copy(commitments = cs, report = report, budget = base.budget.copy(monthlyBudget = 45_000.0), payments = listOf(pay))
     }
-    private val bills: @Composable () -> Unit = { BillsPage(billsState, PaddingValues(), {}, { _, _ -> }, {}) }
+    private val suggestedState: UiState by lazy {
+        val b = billsState
+        val ci = dev.expenselogger.probe.insights.CommitmentKind.SAVING
+        b.copy(
+            commitments = b.commitments + dev.expenselogger.probe.insights.Commitment("SIP MUTUAL FUND", "SIP MUTUAL FUND", 10_000.0, ci),
+            suggestions = listOf(
+                dev.expenselogger.probe.insights.Suggestion("ACT FIBERNET 2", "ACT FIBERNET", 999.0, dev.expenselogger.probe.insights.CommitmentKind.BILL, 3, 18),
+                dev.expenselogger.probe.insights.Suggestion("GROWW", "GROWW", 5_000.0, ci, 4, 5),
+            ),
+        )
+    }
+    private val bills: @Composable () -> Unit = { BillsPage(suggestedState, PaddingValues(), {}, { _, _ -> }, {}) }
     @Test fun billsLight() = shot("more-bills-light", content = bills)
     @Test fun billsDark() = shot("more-bills-dark", dark = true, content = bills)
+    @Test fun billsSavings() = shot("more-bills-savings-light") {
+        BillsPage(suggestedState.copy(suggestions = emptyList(), report = suggestedState.report!!.copy(bills = emptyList())), PaddingValues(), {}, { _, _ -> }, {})
+    }
     @Test fun billsEmpty() = shot("more-bills-empty-light") { BillsPage(state.copy(report = state.report!!.copy(bills = emptyList())), PaddingValues(), {}, { _, _ -> }, {}) }
-    @Test fun budgetWithBills() = shot("more-budget-bills-light") { BudgetPage(billsState.budget, PaddingValues(), {}, {}, today = SampleData.now.toLocalDate(), billsSetAside = 15_999.0) }
+    @Test fun budgetWithBills() = shot("more-budget-bills-light") { BudgetPage(billsState.budget, PaddingValues(), {}, {}, today = SampleData.now.toLocalDate(), billsSetAside = 15_999.0, suggestedCount = 2) }
 
     private val categories: @Composable () -> Unit = { CategoriesPage(state.categories, PaddingValues(), {}, {}) }
     @Test fun categoriesLight() = shot("more-categories-light", content = categories)

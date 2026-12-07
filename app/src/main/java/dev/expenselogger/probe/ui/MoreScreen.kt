@@ -61,8 +61,9 @@ fun MoreScreen(
             s.budget, pad, back, onSave = { vm.setBudget(it); if (direct) onClose() else page = MorePage.HOME },
             billsSetAside = s.report?.billsSetAside ?: s.commitments.filter { it.kind == CommitmentKind.BILL }.sumOf { it.expected },
             onOpenBills = { page = MorePage.BILLS },
+            suggestedCount = s.suggestions.size,
         )
-        MorePage.BILLS -> BillsPage(s, pad, back, onSetExpected = vm::setBillExpected, onRemove = vm::removeBill)
+        MorePage.BILLS -> BillsPage(s, pad, back, onSetExpected = vm::setBillExpected, onRemove = vm::removeBill, onAccept = vm::acceptSuggestion, onDismiss = vm::dismissSuggestion)
         MorePage.CATEGORIES -> CategoriesPage(s.categories, pad, back, onEdit = { editingId = it?.id; page = MorePage.CATEGORY_EDIT })
         MorePage.CATEGORY_EDIT -> key(editingId) {
             CategoryEditPage(
