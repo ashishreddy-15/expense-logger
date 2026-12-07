@@ -11,6 +11,9 @@ import dev.expenselogger.probe.insights.CommitmentKind
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.insights.Streaks
+import dev.expenselogger.probe.insights.Recurring
+import dev.expenselogger.probe.insights.SavingEvent
+import dev.expenselogger.probe.insights.Suggestion
 import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.Investment
 import dev.expenselogger.probe.ledger.Ledger
@@ -31,6 +34,8 @@ data class Snapshot(
     val categoryReport: CategoryReport,
     val streaks: Streaks,
     val commitments: List<Commitment> = emptyList(),
+    /** "Looks like a monthly bill / SIP" suggestions. */
+    val suggestions: List<Suggestion> = emptyList(),
 )
 
 object LedgerRepository {
@@ -82,7 +87,11 @@ object LedgerRepository {
             payments, categories, report.period, report.period.previous(settings.periodStartDay), today, zone,
         )
         val streaks = CategoryInsights.streaks(store.reviewedDays(), payments, settings, today, zone, commitments)
-        return Snapshot(rows, payments, categories, report, catReport, streaks, commitments)
+        val savings = investments(rows).map { SavingEvent(it.timeMillis, if (it.outflow) it.amount else -it.amount, it.payee) }
+        val suggestions = Recurring.suggestions(
+            Ledger.spendEvents(payments), savings, commitments, prefs.dismissedSuggestions, settings, today, zone,
+        )
+        return Snapshot(rows, payments, categories, report, catReport, streaks, commitments, suggestions)
     }
 
     /** For background work (reminders): reads the inbox itself. */
