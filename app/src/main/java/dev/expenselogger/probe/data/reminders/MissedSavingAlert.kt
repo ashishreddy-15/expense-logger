@@ -54,7 +54,7 @@ object MissedSavingAlert {
             )
             val n = NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_spend)
-                .setContentTitle(MissedSavingText.title(m.commitment.name))
+                .setContentTitle(MissedSavingText.title(dev.expenselogger.probe.ui.payeeTitle(m.commitment.name)))
                 .setContentText(MissedSavingText.body(m.commitment.expected, m.usualDay))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setContentIntent(open)
