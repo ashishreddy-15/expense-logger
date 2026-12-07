@@ -552,11 +552,12 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
     fun loadNotifications() {
         val mine = prefs.myAccounts
         val payees = prefs.selfPayees
+        val saving = prefs.savingPayees
         viewModelScope.launch {
             val rows = withContext(Dispatchers.IO) {
                 val logged = store.all()
                 val parsed = logged.map { n ->
-                    var r = TransactionParser.parseContent(n.title + "\n" + n.text, selfPayees = payees)
+                    var r = TransactionParser.parseContent(n.title + "\n" + n.text, selfPayees = payees, savingPayees = saving)
                     // UPI-app notifications often name no account; only reject when they name someone else's.
                     if (r is ParseResult.Transaction && mine.isNotEmpty() && r.account != null &&
                         mine.none { TransactionParser.matchesAccount(it, r.account) }
