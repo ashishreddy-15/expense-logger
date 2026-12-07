@@ -6,6 +6,7 @@ import dev.expenselogger.probe.ledger.SpendKind
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.max
 
 data class CategoryStat(
     /** Null = not categorised yet. */
@@ -91,6 +92,8 @@ object CategoryInsights {
         settings: BudgetSettings,
         today: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
+        /** Bill payments (payee match) don't count towards a day's spend; their expected amounts shrink the even share. */
+        commitments: List<Commitment> = emptyList(),
     ): Streaks {
         val reviewedToday = today in reviewedDates
         var d = if (reviewedToday) today else today.minusDays(1)
@@ -100,13 +103,17 @@ object CategoryInsights {
         var under = 0
         val budget = settings.monthlyBudget
         if (budget != null && budget > 0) {
-            val daily = payments.groupBy { Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDate() }
+            val bills = commitments.filter { it.kind == CommitmentKind.BILL }
+            val billKeys = bills.map { it.payeeKey }.toSet()
+            val billsExpected = bills.sumOf { it.expected }
+            val daily = payments.filter { Insights.normalizePayee(it.payee) !in billKeys }
+                .groupBy { Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDate() }
                 .mapValues { (_, l) -> l.sumOf { it.amount } }
             val earliest = daily.keys.minOrNull()
             var day = today.minusDays(1)
             while (earliest != null && !day.isBefore(earliest)) {
                 val period = Insights.periodContaining(day, settings.periodStartDay)
-                val even = budget / period.days
+                val even = max(0.0, budget - billsExpected) / period.days
                 if ((daily[day] ?: 0.0) > even) break
                 under++
                 day = day.minusDays(1)
