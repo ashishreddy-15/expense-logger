@@ -137,6 +137,38 @@ object TransactionParser {
         """\bto self\b|\bself[- ]?(?:transfer|trf|a/?c|account)\b|\bown (?:a/?c|acct|account)\b|\bwithin your (?:own )?accounts?\b""",
         I,
     )
+    // Units-allotted notes from fund houses/registrars. The bank debit already counted the money.
+    private val unitsConfirmation = Regex(
+        """\bunits?\s+(?:have been\s+|has been\s+|are\s+|is\s+)?(?:allotted|allocated|credited)\b|\ballotment of units?\b|\bunits?\b[^.]{0,80}\bNAV\b|\bNAV\b[^.]{0,80}\bunits?\b""",
+        I,
+    )
+
+    // Savings and investments, decided by WHO was paid or explicit keywords. NACH/ACH/mandate
+    // alone is NOT enough: loan EMIs, insurance premiums and bills are collected the same way.
+    private const val FUND_HOUSE =
+        """(?:SBI|HDFC|ICICI PRU(?:DENTIAL)?|AXIS|NIPPON(?: INDIA)?|KOTAK|UTI|QUANT|ABSL|ADITYA BIRLA(?: SUN LIFE)?|DSP|TATA|FRANKLIN(?: TEMPLETON)?|INVESCO|HSBC|CANARA ROBECO|EDELWEISS|SUNDARAM|BANDHAN|MOTILAL OSWAL|MIRAE ASSET|PARAG PARIKH|PPFAS)"""
+    private val investment = Regex(
+        listOf(
+            // Clearing corporations and registrars ("BSE LIMITED", "BSELTD", "BSE STAR MF").
+            """\bICCL\b|\bINDIAN CLEARING CORP""",
+            """\bBSE(?:LTD|\b)""",
+            """\bNSE ?CLEARING\b|\bNSCCL\b|\bNSE MF\b""",
+            """\bCAMS\b|\bKFIN\w*|\bKARVY\b""",
+            // Brokers and apps. Zerodha also appears inside UPI IDs ("zerodhabroking@...").
+            """\bZERODHA""",
+            """\b(?:GROWW|NEXTBILLION|UPSTOX|RKSV|KUVERA|PAYTM ?MONEY|ANGEL (?:ONE|BROKING)|INDMONEY|RAISE SECURITIES|DHAN|ET ?MONEY)\b""",
+            // Fund houses ("HDFC Bank" is not one, so the name must be followed by MF/AMC).
+            """\b$FUND_HOUSE\s+(?:MUTUAL FUND|MF|AMC)\b""",
+            """\b(?:MIRAE ASSET|PARAG PARIKH|PPFAS)\b""",
+            """\bMUTUAL FUNDS?\b|\bMF\b|\bASSET MANAGEMENT\b""",
+            // Keywords.
+            """\bSIP\b|\bPPF\b|\bNPS(?: TRUST)?\b|\bPRAN\b|\bSUKANYA\b|\bSSY\b""",
+            """\bRD\s+instal+ment\b|\brecurring deposit\b""",
+            // Opening an FD is money put away; a plain "FD interest" credit is not matched.
+            """\b(?:FD|fixed deposit|term deposit)\b[^.]{0,40}\b(?:opened|booked|created|booking)\b|\b(?:opened|booked|created)\b[^.]{0,20}\b(?:FD|fixed deposit)\b""",
+        ).joinToString("|"),
+        I,
+    )
     private val upiLite = Regex("""\bupi ?lite\b""", I)
     private val reference = Regex(
         """(?:\bref(?:erence)?\.?\s*(?:no\.?|number|id)?|\brefno|\brrn|\bupi(?:\s*ref)?|\btxn\s*(?:id|no))[\s.:#/-]*([0-9]{6,})""",
@@ -175,7 +207,7 @@ object TransactionParser {
         if (sender.header !in config.bankHeaders) {
             return ParseResult.Ignored(IgnoreReason.NOT_BANK_SENDER)
         }
-        return parseContent(body, config.myAccounts, config.selfPayees)
+        return parseContent(body, config.myAccounts, config.selfPayees, config.savingPayees)
     }
 
     /** Content-only parsing; also used for notifications, which have no SMS sender. */
@@ -183,8 +215,13 @@ object TransactionParser {
         rawBody: String,
         myAccounts: Set<String> = emptySet(),
         selfPayees: Set<String> = emptySet(),
+        savingPayees: Set<String> = emptySet(),
     ): ParseResult {
         val body = rawBody.replace(Regex("""\s+"""), " ").trim()
+
+        if (unitsConfirmation.containsMatchIn(body)) {
+            return ParseResult.Ignored(IgnoreReason.INVESTMENT_CONFIRMATION)
+        }
 
         val hasPastVerb = strongPastVerb.containsMatchIn(body)
         if (otpWord.containsMatchIn(body) && !hasPastVerb) return ParseResult.Ignored(IgnoreReason.OTP)
@@ -225,8 +262,13 @@ object TransactionParser {
         val counterparty = findParty(body, parties)
         val toSelf = (kind == TxnKind.DEBIT || kind == TxnKind.CREDIT) &&
             (selfKeyword.containsMatchIn(body) || isSelfPayee(counterparty, body, selfPayees))
+        val finalKind = if (toSelf) TxnKind.SELF_TRANSFER else kind
+        // Own transfer wins: an RD/FD between your own accounts stays SELF_TRANSFER. Card bills
+        // and refunds are never investments.
+        val isInvestment = (finalKind == TxnKind.DEBIT || finalKind == TxnKind.CREDIT) &&
+            (investment.containsMatchIn(body) || isSavingPayee(counterparty, body, savingPayees))
         return ParseResult.Transaction(
-            kind = if (toSelf) TxnKind.SELF_TRANSFER else kind,
+            kind = if (isInvestment) TxnKind.INVESTMENT else finalKind,
             amount = amount,
             outflow = rawDirection == TxnKind.DEBIT,
             account = account,
@@ -245,7 +287,14 @@ object TransactionParser {
      * Exact match on the payee (so marking "RAHUL K" never catches "RAHUL K STORES"),
      * or a UPI ID (contains '@') appearing anywhere in the message.
      */
-    private fun isSelfPayee(counterparty: String?, body: String, selfPayees: Set<String>): Boolean {
+    private fun isSelfPayee(counterparty: String?, body: String, selfPayees: Set<String>): Boolean =
+        payeeInSet(counterparty, body, selfPayees)
+
+    /** Same exact-payee / UPI-ID rule, for payees you marked as savings or investments. */
+    private fun isSavingPayee(counterparty: String?, body: String, savingPayees: Set<String>): Boolean =
+        payeeInSet(counterparty, body, savingPayees)
+
+    private fun payeeInSet(counterparty: String?, body: String, selfPayees: Set<String>): Boolean {
         if (selfPayees.isEmpty()) return false
         val cp = counterparty?.let(::normalizePayee)
         val lowerBody = body.lowercase()
