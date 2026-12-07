@@ -64,11 +64,12 @@ class MonthActions(
     val setNote: (String, String?) -> Unit = { _, _ -> },
     val deleteCash: (String) -> Unit = {},
     val notSpending: (String, NotSpendingReason, Boolean) -> Unit = { _, _, _ -> },
+    val setMonthlyBill: (String, Boolean) -> Unit = { _, _ -> },
 )
 
 @Composable
 fun MonthScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -> Unit) {
-    MonthContent(s, pad, MonthActions(nav, vm::categorize, vm::setWorth, vm::setNote, vm::deleteCash, vm::notSpending))
+    MonthContent(s, pad, MonthActions(nav, vm::categorize, vm::setWorth, vm::setNote, vm::deleteCash, vm::notSpending, vm::setMonthlyBill))
 }
 
 /** Sentinel for the full Regrets list in the category sheet. */
@@ -137,6 +138,7 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
             onCategorize = { c, rem -> a.categorize(p.id, c, rem) },
             onWorth = { a.setWorth(p.id, it) }, onNote = { a.setNote(p.id, it) }, onDeleteCash = { a.deleteCash(p.id) },
             onNotSpending = { reason, always -> a.notSpending(p.id, reason, always) },
+            onMonthlyBill = { a.setMonthlyBill(p.id, it) },
         )
     }
 }

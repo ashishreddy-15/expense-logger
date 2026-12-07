@@ -71,6 +71,7 @@ class TodayActions(
     val addCash: (Double, String?, String?) -> Unit = { _, _, _ -> },
     val deleteCash: (String) -> Unit = {},
     val notSpending: (String, NotSpendingReason, Boolean) -> Unit = { _, _, _ -> },
+    val setMonthlyBill: (String, Boolean) -> Unit = { _, _ -> },
     /** Hero tapped: open Settings -> Budget. */
     val editBudget: () -> Unit = {},
 )
@@ -83,7 +84,7 @@ fun TodayScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -
             nav = nav, allowSms = perms.requestSms,
             categorize = vm::categorize, setWorth = vm::setWorth, setNote = vm::setNote,
             addCash = { a, p, c -> vm.addCash(a, p, c) }, deleteCash = vm::deleteCash,
-            notSpending = vm::notSpending, editBudget = onEditBudget,
+            notSpending = vm::notSpending, setMonthlyBill = vm::setMonthlyBill, editBudget = onEditBudget,
         ),
     )
 }
@@ -167,6 +168,7 @@ fun TodayContent(
             onCategorize = { c, rem -> a.categorize(p.id, c, rem) },
             onWorth = { a.setWorth(p.id, it) }, onNote = { a.setNote(p.id, it) }, onDeleteCash = { a.deleteCash(p.id) },
             onNotSpending = { reason, always -> a.notSpending(p.id, reason, always) },
+            onMonthlyBill = { a.setMonthlyBill(p.id, it) },
         )
     }
     if (addingCash) CashSheet(s.categories, onDismiss = { addingCash = false }) { amt, who, cat -> a.addCash(amt, who, cat); addingCash = false }

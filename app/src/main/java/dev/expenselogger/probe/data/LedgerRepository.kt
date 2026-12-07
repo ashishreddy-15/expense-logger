@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import dev.expenselogger.probe.insights.CategoryInsights
 import dev.expenselogger.probe.insights.CategoryReport
+import dev.expenselogger.probe.insights.Commitment
+import dev.expenselogger.probe.insights.CommitmentKind
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.insights.Streaks
@@ -27,6 +29,7 @@ data class Snapshot(
     val report: Report,
     val categoryReport: CategoryReport,
     val streaks: Streaks,
+    val commitments: List<Commitment> = emptyList(),
 )
 
 object LedgerRepository {
@@ -47,16 +50,18 @@ object LedgerRepository {
         val active = SimRepo.activeSims(context).map { it.subId }.toSet()
         val rows = SmsPipeline.process(raw, SmsPipeline.inputs(prefs, active, store))
         val categories = store.categories()
-        val payments = Ledger.build(smsSpends(rows), store.cash(), store.assignments(), store.payeeRules(), categories)
+        val commitments = store.commitments()
+        val billKeys = commitments.filter { it.kind == CommitmentKind.BILL }.map { it.payeeKey }.toSet()
+        val payments = Ledger.build(smsSpends(rows), store.cash(), store.assignments(), store.payeeRules(), categories, billKeys)
         val zone = ZoneId.systemDefault()
         val settings = prefs.budget
-        val report = Insights.report(Ledger.spendEvents(payments), settings, nowMillis, zone)
+        val report = Insights.report(Ledger.spendEvents(payments), settings, nowMillis, zone, commitments)
         val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         val catReport = CategoryInsights.report(
             payments, categories, report.period, report.period.previous(settings.periodStartDay), today, zone,
         )
-        val streaks = CategoryInsights.streaks(store.reviewedDays(), payments, settings, today, zone)
-        return Snapshot(rows, payments, categories, report, catReport, streaks)
+        val streaks = CategoryInsights.streaks(store.reviewedDays(), payments, settings, today, zone)  // TODO(merge): pass commitments = commitments once CategoryInsights.streaks takes it
+        return Snapshot(rows, payments, categories, report, catReport, streaks, commitments)
     }
 
     /** For background work (reminders): reads the inbox itself. */

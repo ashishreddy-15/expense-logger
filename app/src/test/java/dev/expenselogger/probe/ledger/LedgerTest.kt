@@ -53,6 +53,19 @@ class LedgerTest {
         assertEquals(listOf("sms:2", "sms:3"), p.values.filter { it.toRate }.map { it.id }.sorted())
     }
 
+    @Test fun billPayeesAreBillsAndNeverAskedAbout() {
+        val p = Ledger.build(
+            listOf(SmsSpend(1, at(1), 18000.0, "Landlord R", null), SmsSpend(2, at(2), 300.0, "ZARA", null)),
+            emptyList(), emptyMap(), emptyMap(), cats,
+            billKeys = setOf(Ledger.payeeKey("LANDLORD R")!!),
+        ).associateBy { it.id }
+        assertEquals(true, p["sms:1"]!!.isBill)
+        assertEquals(true, p["sms:1"]!!.isNeed)
+        assertEquals(false, p["sms:1"]!!.toRate)
+        assertEquals(false, p["sms:2"]!!.isBill)
+        assertEquals(true, p["sms:2"]!!.toRate)
+    }
+
     @Test fun categoryReportSplitsNeedsWantsAndRegrets() {
         val payments = Ledger.build(
             listOf(

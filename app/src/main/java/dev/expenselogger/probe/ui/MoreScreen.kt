@@ -1,6 +1,7 @@
 package dev.expenselogger.probe.ui
 
 import androidx.activity.compose.BackHandler
+import dev.expenselogger.probe.insights.CommitmentKind
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
@@ -55,7 +56,10 @@ fun MoreScreen(
             s, pad, onOpen = { page = it }, onAllowSms = perms.requestSms, onClose = onClose,
             onAllowNotifications = perms.requestPostNotifications,
         )
-        MorePage.BUDGET -> BudgetPage(s.budget, pad, back, onSave = { vm.setBudget(it); if (direct) onClose() else page = MorePage.HOME })
+        MorePage.BUDGET -> BudgetPage(
+            s.budget, pad, back, onSave = { vm.setBudget(it); if (direct) onClose() else page = MorePage.HOME },
+            billsSetAside = s.commitments.filter { it.kind == CommitmentKind.BILL }.sumOf { it.expected },
+        )
         MorePage.CATEGORIES -> CategoriesPage(s.categories, pad, back, onEdit = { editingId = it?.id; page = MorePage.CATEGORY_EDIT })
         MorePage.CATEGORY_EDIT -> key(editingId) {
             CategoryEditPage(
