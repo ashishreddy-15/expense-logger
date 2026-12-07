@@ -12,6 +12,11 @@ enum class TxnKind {
     CARD_BILL_PAYMENT,
     /** Between two of your own accounts: NOT spending. */
     SELF_TRANSFER,
+    /**
+     * Money put into savings or investments (SIP, mutual fund, stocks, FD/RD, PPF, NPS): NOT
+     * spending, tracked as saved. With outflow = false it's a withdrawal (redemption).
+     */
+    INVESTMENT,
 }
 
 enum class IgnoreReason(val label: String) {
@@ -28,6 +33,7 @@ enum class IgnoreReason(val label: String) {
     YOU_MARKED_NOT_PAYMENT("You marked: not a payment"),
     LIKE_ONE_YOU_IGNORED("Like a message you ignored"),
     DUPLICATE("Duplicate of another message"),
+    INVESTMENT_CONFIRMATION("Investment confirmation (the bank SMS counts it)"),
 }
 
 sealed interface ParseResult {
@@ -60,6 +66,8 @@ data class ParserConfig(
      * you marked as "own transfer" in the app. Money sent to them is not spending.
      */
     val selfPayees: Set<String> = emptySet(),
+    /** Payees you said are savings or investments ("always for this payee"). Stored normalised. */
+    val savingPayees: Set<String> = emptySet(),
 )
 
 object TransactionParser {

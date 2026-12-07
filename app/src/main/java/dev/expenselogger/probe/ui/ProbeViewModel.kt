@@ -457,7 +457,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                         TxnKind.DEBIT -> acc.copy(spent = acc.spent + t.amount, count = acc.count + 1)
                         TxnKind.CREDIT -> acc.copy(received = acc.received + t.amount, count = acc.count + 1)
                         TxnKind.REFUND -> acc.copy(refunds = acc.refunds + t.amount, count = acc.count + 1)
-                        TxnKind.CARD_BILL_PAYMENT, TxnKind.SELF_TRANSFER ->
+                        TxnKind.CARD_BILL_PAYMENT, TxnKind.SELF_TRANSFER, TxnKind.INVESTMENT ->
                             acc.copy(excluded = acc.excluded + t.amount, count = acc.count + 1)
                     }
                 }

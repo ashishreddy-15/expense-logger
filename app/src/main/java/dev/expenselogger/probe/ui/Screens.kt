@@ -202,6 +202,7 @@ private fun MessageRow(
                     TxnKind.REFUND -> "Refund" to true
                     TxnKind.CARD_BILL_PAYMENT -> "Card bill · not counted" to false
                     TxnKind.SELF_TRANSFER -> "Own transfer · not counted" to false
+                    TxnKind.INVESTMENT -> (if (result.outflow) "Invested · not counted" else "Investment withdrawn · not counted") to false
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Figure(
