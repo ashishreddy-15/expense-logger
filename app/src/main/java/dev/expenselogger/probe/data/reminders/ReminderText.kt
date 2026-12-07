@@ -154,3 +154,16 @@ object ReminderText {
 
     private fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 }
+
+/** Wording of the "SIP hasn't gone out" alert. Pure so it can be unit-tested. */
+object MissedSavingText {
+    fun title(name: String) = "Your ${name.trim()} SIP hasn't gone out"
+
+    fun body(expected: Double, usualDay: Int) =
+        "${money(expected)} usually leaves on the ${ordinal(usualDay)}. Check the mandate or your balance."
+
+    fun ordinal(d: Int): String {
+        val suffix = if (d % 100 in 11..13) "th" else when (d % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+        return "$d$suffix"
+    }
+}
