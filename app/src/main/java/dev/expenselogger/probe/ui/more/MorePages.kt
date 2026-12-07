@@ -62,6 +62,7 @@ import dev.expenselogger.probe.ui.PermissionActions
 import dev.expenselogger.probe.ui.PrimaryButton
 import dev.expenselogger.probe.ui.SectionTitle
 import dev.expenselogger.probe.ui.StatusLevel
+import dev.expenselogger.probe.ui.StatusMark
 import dev.expenselogger.probe.ui.Tnum
 import dev.expenselogger.probe.ui.UiState
 import dev.expenselogger.probe.util.money
@@ -188,7 +189,7 @@ fun MoreHome(
 private fun num(d: Double?) = d?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
 
 @Composable
-fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, onSave: (BudgetSettings) -> Unit, today: LocalDate = LocalDate.now()) {
+fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, onSave: (BudgetSettings) -> Unit, today: LocalDate = LocalDate.now(), billsSetAside: Double = 0.0) {
     var monthly by rememberSaveable(budget) { mutableStateOf(num(budget.monthlyBudget)) }
     var startDay by rememberSaveable(budget) { mutableStateOf(budget.periodStartDay.toString()) }
     var income by rememberSaveable(budget) { mutableStateOf(num(budget.monthlyIncome)) }
@@ -222,6 +223,17 @@ fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, o
                         "This month: ${p.start.format(f)} – ${p.endExclusive.minusDays(1).format(f)}"
                     },
                 )
+            }
+        }
+        if (billsSetAside > 0) {
+            item {
+                Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Monthly bills: ${money(billsSetAside)} set aside", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
+                    val b = edited.monthlyBudget
+                    if (b != null && billsSetAside > b) {
+                        StatusMark(StatusLevel.WARNING, "Bills take ${money(billsSetAside)} of your ${money(b)} budget")
+                    }
+                }
             }
         }
         item { GroupLabel("Work time (optional)") }

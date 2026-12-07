@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.expenselogger.probe.MainActivity
 import dev.expenselogger.probe.R
+import dev.expenselogger.probe.insights.CommitmentKind
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.insights.PaceStatus
 import dev.expenselogger.probe.insights.SpendEvent
@@ -82,11 +83,18 @@ object Nudger {
         val alreadySaved = snap.rows.any { it.sms.body == body && abs(it.sms.timeMillis - now) < 5 * 60_000 }
         val extra = if (alreadySaved) emptyList() else listOf(SpendEvent(now, txn.amount, txn.counterparty))
         val settings = prefs.budget
-        val r = Insights.report(Ledger.spendEvents(snap.payments) + extra, settings, now)
+        val r = Insights.report(Ledger.spendEvents(snap.payments) + extra, settings, now, commitments = snap.commitments)
 
+        val key = Ledger.payeeKey(txn.counterparty)
+        val isBill = key != null && snap.commitments.any { it.kind == CommitmentKind.BILL && it.payeeKey == key }
         val title = buildString {
             append(money(txn.amount))
-            txn.counterparty?.let { append(" at ").append(it) } ?: append(" spent")
+            if (isBill) append(" to ").append(txn.counterparty)
+            else txn.counterparty?.let { append(" at ").append(it) } ?: append(" spent")
+        }
+        if (isBill) {
+            post(ctx, title, listOf("Monthly bill, already set aside: today's limit unchanged"))
+            return
         }
         // Two lines at most: where today stands, and what it costs tomorrow.
         val lines = mutableListOf<String>()

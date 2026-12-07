@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.sp
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.CategorySource
+import dev.expenselogger.probe.ledger.Ledger
 import dev.expenselogger.probe.ledger.Payment
 import dev.expenselogger.probe.ledger.PaymentSource
 import dev.expenselogger.probe.util.money
@@ -578,6 +579,8 @@ fun PaymentSheet(
     message: OriginalSms? = null,
     /** Opens "Why isn't this spending?"; null hides the action (cash, refunds). */
     onNotSpending: (() -> Unit)? = null,
+    /** Turns "Monthly bill" on or off for this payee; null hides the row. */
+    onMonthlyBill: ((Boolean) -> Unit)? = null,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showMessage by remember { mutableStateOf(false) }
@@ -613,6 +616,19 @@ fun PaymentSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Use for all ${payeeTitle(payment.payee)} payments", style = MaterialTheme.typography.bodyMedium, color = C.ink, modifier = Modifier.weight(1f))
                     Switch(checked = remember, onCheckedChange = { remember = it })
+                }
+            }
+            if (onMonthlyBill != null && !payment.isRefund && Ledger.payeeKey(payment.payee) != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Monthly bill", style = MaterialTheme.typography.bodyMedium, color = C.ink)
+                        Text(
+                            "Set aside from your budget each month; doesn't count against your daily limit",
+                            style = MaterialTheme.typography.bodySmall, color = C.ink3,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = payment.isBill, onCheckedChange = onMonthlyBill)
                 }
             }
             // The note opens its own small dialog, so the keyboard never squeezes this sheet.
