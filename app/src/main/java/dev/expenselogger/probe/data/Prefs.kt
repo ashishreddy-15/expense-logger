@@ -55,6 +55,20 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("not_own_ids", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
         set(v) = sp.edit { putStringSet("not_own_ids", v.map { it.toString() }.toSet()) }
 
+    /** Payees you said are savings or investments. Stored normalised. */
+    var savingPayees: Set<String>
+        get() = sp.getStringSet("saving_payees", emptySet())!!
+        set(v) = sp.edit { putStringSet("saving_payees", v) }
+
+    /** SMS ids you marked as saving or investing, and ids you said are NOT. */
+    var savingIds: Set<Long>
+        get() = sp.getStringSet("saving_ids", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+        set(v) = sp.edit { putStringSet("saving_ids", v.map { it.toString() }.toSet()) }
+
+    var notSavingIds: Set<Long>
+        get() = sp.getStringSet("not_saving_ids", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+        set(v) = sp.edit { putStringSet("not_saving_ids", v.map { it.toString() }.toSet()) }
+
     var bankHeaders: Set<String>
         get() = sp.getStringSet("headers", null) ?: Senders.DEFAULT_BANK_HEADERS
         set(v) = sp.edit { putStringSet("headers", v) }

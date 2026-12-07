@@ -34,14 +34,19 @@ object SmsPipeline {
         val marks: Map<Long, MarkReason> = emptyMap(),
         /** [Fingerprint]s of messages you said to ignore "and messages like this". */
         val ignoredFingerprints: Set<String> = emptySet(),
+        /** Messages you said are saving or investing, and ones you said are not. */
+        val savingIds: Set<Long> = emptySet(),
+        val notSavingIds: Set<Long> = emptySet(),
     )
 
     fun inputs(prefs: Prefs, activeSims: Set<Int>, store: LedgerStore? = null) = Inputs(
-        config = ParserConfig(prefs.bankHeaders, prefs.myAccounts, prefs.selfPayees),
+        config = ParserConfig(prefs.bankHeaders, prefs.myAccounts, prefs.selfPayees, prefs.savingPayees),
         activeSims = activeSims,
         selectedSims = prefs.selectedSims,
         ownTransferIds = prefs.ownTransferIds,
         notOwnTransferIds = prefs.notOwnTransferIds,
+        savingIds = prefs.savingIds,
+        notSavingIds = prefs.notSavingIds,
         marks = store?.marks().orEmpty(),
         ignoredFingerprints = store?.ignorePatterns()?.map { it.fingerprint }?.toSet().orEmpty(),
     )
@@ -80,7 +85,20 @@ object SmsPipeline {
         )
         return parsed
             .map { r -> r.copy(result = applyOwnTransfer(r.sms.id, r.result, paired, input.ownTransferIds, input.notOwnTransferIds)) }
+            .map { r -> r.copy(result = applySaving(r.sms.id, r.result, input.savingIds, input.notSavingIds)) }
             .filter { input.selectedSims.isEmpty() || it.simBucket in input.selectedSims }
+    }
+
+    /** Your say on saving or investing: marked -> INVESTMENT; "not an investment" -> back to spending/income. */
+    internal fun applySaving(id: Long, r: ParseResult, saving: Set<Long>, notSaving: Set<Long>): ParseResult {
+        val t = r as? ParseResult.Transaction ?: return r
+        if (t.kind !in setOf(TxnKind.DEBIT, TxnKind.CREDIT, TxnKind.INVESTMENT)) return r
+        val kind = when {
+            id in notSaving -> if (t.kind == TxnKind.INVESTMENT) (if (t.outflow) TxnKind.DEBIT else TxnKind.CREDIT) else t.kind
+            id in saving -> TxnKind.INVESTMENT
+            else -> t.kind
+        }
+        return t.copy(kind = kind)
     }
 
     private fun applyOwnTransfer(

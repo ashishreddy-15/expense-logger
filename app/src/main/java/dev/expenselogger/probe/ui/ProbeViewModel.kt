@@ -95,6 +95,8 @@ data class UiState(
     /** Link suggestions you rejected ("number>account"). */
     val dismissedLinks: Set<String> = emptySet(),
     val selfPayees: String = "",
+    /** Payees you said are saving or investing (normalised, sorted). */
+    val savingPayees: List<String> = emptyList(),
     val scanDays: Int = 90,
     val scanning: Boolean = false,
     val scannedCount: Int = 0,
@@ -141,6 +143,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
             accountAliases = prefs.accountAliases,
             dismissedLinks = prefs.dismissedLinks,
             selfPayees = prefs.selfPayees.sorted().joinToString(", "),
+            savingPayees = prefs.savingPayees.sorted(),
             scanDays = prefs.scanDays,
             budget = prefs.budget,
             nudges = prefs.nudges,
@@ -149,7 +152,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
     )
     val state: StateFlow<UiState> = _state
 
-    private val config get() = ParserConfig(prefs.bankHeaders, prefs.myAccounts, prefs.selfPayees)
+    private val config get() = ParserConfig(prefs.bankHeaders, prefs.myAccounts, prefs.selfPayees, prefs.savingPayees)
 
     fun setBudget(b: BudgetSettings) {
         prefs.budget = b
@@ -211,7 +214,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Take an SMS payment out of spending. [always]: for NOT_PAYMENT, also ignore messages
-     * shaped like this one; for OWN_MONEY, treat every payment to this payee as an own transfer.
+     * shaped like this one; for OWN_MONEY or SAVING, treat every payment to this payee as an own transfer or as saving.
      */
     fun notSpending(paymentId: String, reason: NotSpendingReason, always: Boolean) {
         val row = rowOf(paymentId) ?: return
@@ -241,6 +244,14 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                 offerUndo("Marked as own money") {
                     prefs.ownTransferIds = own; prefs.notOwnTransferIds = notOwn; prefs.selfPayees = payees
                     payeesChanged()
+                }
+            }
+            NotSpendingReason.SAVING -> {
+                val saving = prefs.savingIds; val notSaving = prefs.notSavingIds; val payees = prefs.savingPayees
+                markSaving(row, rememberPayee = always)
+                offerUndo("Moved to savings") {
+                    prefs.savingIds = saving; prefs.notSavingIds = notSaving; prefs.savingPayees = payees
+                    savingChanged()
                 }
             }
         }
@@ -398,6 +409,33 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         prefs.notOwnTransferIds += row.sms.id
         t.counterparty?.let { prefs.selfPayees -= TransactionParser.normalizePayee(it) }
         payeesChanged()
+    }
+
+    private fun savingChanged() {
+        _state.update { it.copy(savingPayees = prefs.savingPayees.sorted()) }
+        reparse()
+    }
+
+    /** "This is saving or investing": remember the message and, with [rememberPayee], its payee. */
+    fun markSaving(row: SmsRow, rememberPayee: Boolean) {
+        val t = row.result as? ParseResult.Transaction ?: return
+        prefs.savingIds += row.sms.id
+        prefs.notSavingIds -= row.sms.id
+        if (rememberPayee) t.counterparty?.let { prefs.savingPayees += TransactionParser.normalizePayee(it) }
+        savingChanged()
+    }
+
+    /** "Count as spending": this message is not saving or investing. Its payee stays in your saving list (use [stopSavingPayee]). */
+    fun countAsSpending(row: SmsRow) {
+        prefs.savingIds -= row.sms.id
+        prefs.notSavingIds += row.sms.id
+        savingChanged()
+    }
+
+    /** Stop treating every payment to this payee as saving. */
+    fun stopSavingPayee(payee: String) {
+        prefs.savingPayees -= TransactionParser.normalizePayee(payee)
+        savingChanged()
     }
 
     private fun payeesChanged() {

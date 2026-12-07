@@ -21,6 +21,7 @@ import dev.expenselogger.probe.data.SmsRow
 import dev.expenselogger.probe.parser.IgnoreReason
 import dev.expenselogger.probe.parser.ParseResult
 import dev.expenselogger.probe.parser.TransactionParser
+import dev.expenselogger.probe.parser.TxnKind
 import dev.expenselogger.probe.ui.AppCard
 import dev.expenselogger.probe.ui.C
 import dev.expenselogger.probe.ui.CategoryTile
@@ -37,12 +38,17 @@ private val YOURS = setOf(IgnoreReason.YOU_MARKED_NOT_PAYMENT, IgnoreReason.LIKE
 private fun notCounted(s: UiState): List<SmsRow> =
     s.rows.filter { (it.result as? ParseResult.Ignored)?.reason in YOURS }.sortedByDescending { it.sms.timeMillis }
 
+private fun savings(s: UiState): List<SmsRow> =
+    s.rows.filter { (it.result as? ParseResult.Transaction)?.kind == TxnKind.INVESTMENT }.sortedByDescending { it.sms.timeMillis }
+
 /** Settings home value, e.g. "2 own payees · 3 ignored". */
 fun notCountedSummary(s: UiState): String {
     val own = s.selfPayees.split(',').count { it.isNotBlank() }
     val ignored = notCounted(s).size
+    val saving = s.savingPayees.size
     val parts = buildList {
         if (own > 0) add("$own own payee" + if (own > 1) "s" else "")
+        if (saving > 0) add("$saving saving payee" + if (saving > 1) "s" else "")
         if (ignored > 0) add("$ignored ignored")
         if (s.ignorePatterns.isNotEmpty()) add("${s.ignorePatterns.size} rule" + if (s.ignorePatterns.size > 1) "s" else "")
     }
@@ -57,6 +63,7 @@ fun notCountedSummary(s: UiState): String {
 fun NotCountedPage(s: UiState, vm: ProbeViewModel, pad: PaddingValues, onBack: () -> Unit, onOpenLog: () -> Unit) {
     var payees by rememberSaveable(s.selfPayees) { mutableStateOf(s.selfPayees) }
     val messages = notCounted(s)
+    val saved = savings(s)
     SettingsPage(
         "Own transfers & ignored", pad, onBack,
         intro = "Money moving between your own accounts, and messages you said aren't spending, never count.",
@@ -88,6 +95,36 @@ fun NotCountedPage(s: UiState, vm: ProbeViewModel, pad: PaddingValues, onBack: (
                         PatternRow(p) { vm.removeIgnorePattern(p.fingerprint) }
                     }
                 }
+            }
+        }
+
+        item { GroupLabel("Savings & investments") }
+        if (s.savingPayees.isEmpty() && saved.isEmpty()) {
+            item { Hint("Payments you mark \"Saving or investing\" appear here, and don't count as spending.", Modifier.padding(top = 0.dp)) }
+        } else {
+            if (s.savingPayees.isNotEmpty()) item {
+                RowsCard {
+                    s.savingPayees.forEachIndexed { i, p ->
+                        if (i > 0) RowDivider()
+                        RowItem(
+                            headlineContent = { Text(payeeTitle(p), color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text("Always saving or investing") },
+                            trailingContent = { TonalAction("Stop", { vm.stopSavingPayee(p) }) },
+                        )
+                    }
+                }
+            }
+            if (saved.isNotEmpty()) {
+                if (s.savingPayees.isNotEmpty()) item { Spacer(Modifier.height(12.dp)) }
+                item {
+                    RowsCard {
+                        saved.take(40).forEachIndexed { i, r ->
+                            if (i > 0) RowDivider()
+                            SavingRow(r) { vm.countAsSpending(r) }
+                        }
+                    }
+                }
+                if (saved.size > 40) item { Hint("Showing the latest 40.") }
             }
         }
 
@@ -140,6 +177,23 @@ private fun MessageRow(r: SmsRow, onCount: () -> Unit) {
             )
         },
         supportingContent = { Text("$why · ${whenLabel(r.sms.timeMillis)}") },
+        trailingContent = { TonalAction("Count it", onCount) },
+    )
+}
+
+@Composable
+private fun SavingRow(r: SmsRow, onCount: () -> Unit) {
+    val t = r.result as ParseResult.Transaction
+    RowItem(
+        leadingContent = { CategoryTile(null, t.counterparty) },
+        headlineContent = {
+            Text(
+                listOfNotNull(money(t.amount), t.counterparty?.let(::payeeTitle)).joinToString(" · "),
+                style = MaterialTheme.typography.bodyLarge.merge(Tnum), color = C.ink,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = { Text((if (t.outflow) "Put in" else "Taken out") + " · ${whenLabel(r.sms.timeMillis)}") },
         trailingContent = { TonalAction("Count it", onCount) },
     )
 }
