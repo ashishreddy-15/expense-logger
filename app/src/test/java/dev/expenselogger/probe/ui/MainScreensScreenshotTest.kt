@@ -58,9 +58,21 @@ class MainScreensScreenshotTest {
     @Test fun notSpendingSheet() = shot("main-not-spending-light") {
         NotSpendingContent(
             "HDFC CREDIT CARD",
-            "AutoPay Alert! Your HDFC Bank Credit Card 1111 bill Total Amt: Rs.3044 will be deducted from your A/C 2222 on 05/DEC/2026. Ignore if paid",
+            OriginalSms(
+                "AX-HDFCBK-S", SampleData.nowMillis,
+                "AutoPay Alert! Your HDFC Bank Credit Card 1111 bill Total Amt: Rs.3044 will be deducted from your A/C 2222 on 05/DEC/2026. Ignore if paid",
+                null,
+            ),
             onPick = { _, _ -> },
         )
+    }
+    /** The SMS as Review and the payment sheet show it, with what was read in bold. */
+    @Test fun smsPreviewLight() = smsPreview("main-sms-preview-light", dark = false)
+    @Test fun smsPreviewDark() = smsPreview("main-sms-preview-dark", dark = true)
+    private fun smsPreview(name: String, dark: Boolean) = shot(name, dark) {
+        val s = SampleData.state()
+        val p = s.payments.first { it.payee == "MYNTRA" }
+        Column(Modifier.padding(16.dp)) { MessagePreview(messageFor(s, p.id)!!, maxLines = 8) }
     }
     @Test fun notSpendingOwnDark() = shot("main-not-spending-own-dark", dark = true) {
         NotSpendingContent("ASHA RAO", null, onPick = { _, _ -> }, initial = dev.expenselogger.probe.parser.NotSpendingReason.OWN_MONEY)

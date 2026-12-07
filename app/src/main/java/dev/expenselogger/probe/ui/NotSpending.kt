@@ -49,13 +49,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.ledger.Payment
 import dev.expenselogger.probe.ledger.PaymentSource
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import dev.expenselogger.probe.parser.Highlights
 import dev.expenselogger.probe.parser.NotSpendingReason
+import dev.expenselogger.probe.parser.ParseResult
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.delay
 
-/** The original SMS behind an SMS payment ("sms:<id>"), if it's among the rows read. */
-fun messageFor(s: UiState, paymentId: String): String? {
+/** The SMS a payment came from: who sent it, when, the text, and what the parser found in it. */
+data class OriginalSms(val sender: String?, val timeMillis: Long, val body: String, val txn: ParseResult.Transaction?)
+
+/**
+ * The original SMS behind an SMS payment ("sms:<id>"), if it's among the rows read. SMS payments
+ * are built from those rows, so this is null only for cash entries.
+ */
+fun messageFor(s: UiState, paymentId: String): OriginalSms? {
     val id = paymentId.removePrefix("sms:").takeIf { paymentId.startsWith("sms:") }?.toLongOrNull() ?: return null
-    return s.rows.firstOrNull { it.sms.id == id }?.sms?.body
+    val row = s.rows.firstOrNull { it.sms.id == id } ?: return null
+    return OriginalSms(row.sms.address, row.sms.timeMillis, row.sms.body, row.result as? ParseResult.Transaction)
 }
 
 /**
@@ -100,7 +117,7 @@ fun PaymentDetails(
 @Composable
 fun NotSpendingSheet(
     payee: String?,
-    message: String?,
+    message: OriginalSms?,
     onDismiss: () -> Unit,
     onPick: (NotSpendingReason, Boolean) -> Unit,
 ) {
@@ -116,7 +133,7 @@ fun NotSpendingSheet(
 @Composable
 fun NotSpendingContent(
     payee: String?,
-    message: String?,
+    message: OriginalSms?,
     onPick: (NotSpendingReason, Boolean) -> Unit,
     initial: NotSpendingReason = NotSpendingReason.NOT_PAYMENT,
 ) {
@@ -200,14 +217,37 @@ private fun SwitchLine(text: String, checked: Boolean, onChange: (Boolean) -> Un
     }
 }
 
-/** The SMS itself, so you can see what was read. */
+private val sentFmt = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.getDefault())
+
+/**
+ * The SMS itself, so you can see what was read: who sent it and when, then the text with the
+ * amount, payee and account the app found in bold on a soft fill (not indigo: these aren't
+ * tappable). Long-press to select and copy.
+ */
 @Composable
-fun MessagePreview(body: String, maxLines: Int = 6) {
-    Text(
-        body.trim(),
-        style = MaterialTheme.typography.bodySmall, color = C.ink2, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().border(1.dp, C.line, MaterialTheme.shapes.medium).padding(12.dp),
-    )
+fun MessagePreview(message: OriginalSms, maxLines: Int = 6) {
+    val body = message.body.trim()
+    val marks = message.txn?.let { Highlights.find(body, it) }.orEmpty()
+    val fill = C.surface2
+    val ink = C.ink
+    val text = buildAnnotatedString {
+        append(body)
+        marks.forEach { r -> addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = ink, background = fill), r.first, r.last + 1) }
+    }
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, C.line, MaterialTheme.shapes.medium).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val from = listOfNotNull(
+            message.sender?.takeIf { it.isNotBlank() }?.let { "From $it" },
+            Instant.ofEpochMilli(message.timeMillis).atZone(ZoneId.systemDefault()).format(sentFmt),
+        ).joinToString(" · ")
+        Text(from, style = MaterialTheme.typography.labelMedium, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        SelectionContainer {
+            Text(text, style = MaterialTheme.typography.bodySmall, color = C.ink2, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        }
+        if (marks.isNotEmpty()) Text("Bold: what the app read", style = MaterialTheme.typography.labelSmall, color = C.ink3)
+    }
 }
 
 /** "Marked not a payment · Undo": a Material snackbar above the bottom bar for a few seconds. */
