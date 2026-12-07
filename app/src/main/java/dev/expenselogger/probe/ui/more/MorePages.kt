@@ -59,6 +59,8 @@ import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.SpendKind
 import dev.expenselogger.probe.ui.AppCard
 import dev.expenselogger.probe.ui.C
+import dev.expenselogger.probe.ui.StatusPill
+import dev.expenselogger.probe.ui.Tone
 import dev.expenselogger.probe.ui.PermissionActions
 import dev.expenselogger.probe.ui.PrimaryButton
 import dev.expenselogger.probe.ui.SectionTitle
@@ -190,7 +192,7 @@ fun MoreHome(
 private fun num(d: Double?) = d?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
 
 @Composable
-fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, onSave: (BudgetSettings) -> Unit, today: LocalDate = LocalDate.now(), billsSetAside: Double = 0.0, onOpenBills: () -> Unit = {}) {
+fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, onSave: (BudgetSettings) -> Unit, today: LocalDate = LocalDate.now(), billsSetAside: Double = 0.0, onOpenBills: () -> Unit = {}, suggestedCount: Int = 0) {
     var monthly by rememberSaveable(budget) { mutableStateOf(num(budget.monthlyBudget)) }
     var startDay by rememberSaveable(budget) { mutableStateOf(budget.periodStartDay.toString()) }
     var income by rememberSaveable(budget) { mutableStateOf(num(budget.monthlyIncome)) }
@@ -233,6 +235,7 @@ fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, o
                     SettingsRow(
                         "Monthly bills", if (billsSetAside > 0) "${money(billsSetAside)} set aside" else "None yet", onClick = onOpenBills,
                         icon = Icons.Outlined.Receipt,
+                        trailing = if (suggestedCount > 0) ({ Row(verticalAlignment = Alignment.CenterVertically) { StatusPill("$suggestedCount suggested", Tone.WARNING, dot = false); Chevron() } }) else null,
                     )
                 }
                 val b = edited.monthlyBudget

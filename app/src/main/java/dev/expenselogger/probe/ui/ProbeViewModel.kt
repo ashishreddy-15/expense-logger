@@ -124,6 +124,8 @@ data class UiState(
     val streaks: Streaks? = null,
     /** Monthly commitments (bills set aside from the budget). */
     val commitments: List<Commitment> = emptyList(),
+    /** "Looks like a monthly bill / SIP" suggestions. */
+    val suggestions: List<dev.expenselogger.probe.insights.Suggestion> = emptyList(),
     val reminders: ReminderSettings = ReminderSettings(),
     /** Message shapes you said to always ignore, newest first. */
     val ignorePatterns: List<IgnorePattern> = emptyList(),
@@ -205,6 +207,13 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeBill(payeeKey: String) = mutate { ledger.removeCommitment(payeeKey) }
+
+    /** "Add" on a suggestion: it becomes a monthly bill or SIP at the suggested amount. */
+    fun acceptSuggestion(s: dev.expenselogger.probe.insights.Suggestion) =
+        mutate { ledger.upsertCommitment(Commitment(s.payeeKey, s.name, s.amount, s.kind)) }
+
+    /** "Not a bill / Not a SIP": never suggest this payee again. */
+    fun dismissSuggestion(payeeKey: String) = mutate { prefs.dismissedSuggestions = prefs.dismissedSuggestions + payeeKey }
 
     /** false = regret, true = no regret, null = clear. */
     fun setWorth(paymentId: String, worth: Boolean?) = mutate { ledger.setWorth(paymentId, worth) }
@@ -554,6 +563,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     categoryReport = result.snap.categoryReport,
                     streaks = result.snap.streaks,
                     commitments = result.snap.commitments,
+                    suggestions = result.snap.suggestions,
                     ignorePatterns = result.patterns,
                     marks = result.marks,
                 )

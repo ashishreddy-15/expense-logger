@@ -26,11 +26,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.insights.BillStatus
+import dev.expenselogger.probe.insights.CommitmentKind
 import dev.expenselogger.probe.insights.Insights
+import dev.expenselogger.probe.insights.Suggestion
+import dev.expenselogger.probe.data.LedgerRepository
+import dev.expenselogger.probe.ui.localDate
 import dev.expenselogger.probe.ledger.Ledger
 import dev.expenselogger.probe.ui.AppCard
 import dev.expenselogger.probe.ui.C
 import dev.expenselogger.probe.ui.CategoryTile
+import dev.expenselogger.probe.ui.LinkButton
 import dev.expenselogger.probe.ui.SectionTitle
 import dev.expenselogger.probe.ui.StatusPill
 import dev.expenselogger.probe.ui.Tnum
@@ -66,15 +71,52 @@ fun BillsPage(
     onBack: () -> Unit,
     onSetExpected: (payeeKey: String, amount: Double) -> Unit,
     onRemove: (payeeKey: String) -> Unit,
+    onAccept: (Suggestion) -> Unit = {},
+    onDismiss: (payeeKey: String) -> Unit = {},
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val bills = s.report?.bills.orEmpty()
+    val savings = s.commitments.filter { it.kind == CommitmentKind.SAVING }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val dayFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
     SettingsPage(
         "Monthly bills", pad, onBack,
         intro = "Set aside from your budget at the start of each month, so paying them never counts against a day.",
     ) {
+        if (s.suggestions.isNotEmpty()) {
+            item { SectionTitle("Suggested", Modifier.padding(start = 16.dp), extra = s.suggestions.size.toString()) }
+            item {
+                RowsCard {
+                    s.suggestions.forEachIndexed { i, g ->
+                        if (i > 0) RowDivider()
+                        val isSip = g.kind == CommitmentKind.SAVING
+                        RowItem(
+                            modifier = Modifier.heightIn(min = 64.dp),
+                            leadingContent = { CategoryTile(null, g.name, 34.dp) },
+                            headlineContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(payeeTitle(g.name), color = C.ink, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                                    Spacer(Modifier.width(8.dp))
+                                    StatusPill(if (isSip) "SIP" else "Bill", if (isSip) Tone.GOOD else Tone.NEUTRAL, dot = false)
+                                }
+                            },
+                            supportingContent = {
+                                Column {
+                                    val day = g.usualDay?.let { " · usually the ${ordinal(it)}" }.orEmpty()
+                                    Text("${money(g.amount)} every month · ${g.months} months in a row$day", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink3)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        LinkButton(if (isSip) "Not a SIP" else "Not a bill", onClick = { onDismiss(g.payeeKey) })
+                                        Spacer(Modifier.weight(1f))
+                                        AccentButton("Add", { onAccept(g) })
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            item { Hint("Add sets it up at the latest amount. You can change it any time.") }
+        }
         if (bills.isEmpty()) {
             item {
                 AppCard {
@@ -83,7 +125,7 @@ fun BillsPage(
             }
         } else {
             val r = s.report!!
-            item { SectionTitle("This month", Modifier.padding(start = 16.dp)) }
+            item { SectionTitle("This month", Modifier.padding(start = 16.dp, top = if (s.suggestions.isEmpty()) 0.dp else 12.dp)) }
             item {
                 AppCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -130,6 +172,35 @@ fun BillsPage(
             }
             item { Hint("Tap an amount to change it, or to remove the bill.") }
         }
+        if (savings.isNotEmpty()) {
+            val period = s.report?.period
+            val invested = if (period == null) emptyList() else LedgerRepository.investments(s.rows).filter { it.outflow && localDate(it.timeMillis) in period }
+            item { SectionTitle("Monthly savings", Modifier.padding(start = 16.dp, top = 12.dp), extra = savings.size.toString()) }
+            item {
+                RowsCard {
+                    savings.forEachIndexed { i, c ->
+                        if (i > 0) RowDivider()
+                        val paid = invested.filter { Ledger.payeeKey(it.payee) == c.payeeKey }.maxByOrNull { it.timeMillis }
+                        RowItem(
+                            modifier = Modifier.heightIn(min = 64.dp).clickable { editing = c.payeeKey },
+                            leadingContent = { CategoryTile(null, c.name, 34.dp) },
+                            headlineContent = { Text(payeeTitle(c.name), color = C.ink, maxLines = 1) },
+                            supportingContent = {
+                                if (paid != null) StatusPill("Paid ${localDate(paid.timeMillis).format(dayFmt)}", Tone.GOOD, dot = false)
+                                else StatusPill("Not paid yet", Tone.WARNING, dot = false)
+                            },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(money(c.expected), style = MaterialTheme.typography.bodyLarge.merge(Tnum), fontWeight = FontWeight.SemiBold, color = C.accentText)
+                                    Chevron()
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            item { Hint("SIPs and savings are not set aside. Tap an amount to change it, or to remove it.") }
+        }
         item { SectionTitle("Add a bill", Modifier.padding(start = 16.dp, top = 12.dp)) }
         item {
             AppCard {
@@ -145,8 +216,9 @@ fun BillsPage(
         }
     }
 
-    val bill = bills.firstOrNull { it.commitment.payeeKey == editing }
+    val bill = s.commitments.firstOrNull { it.payeeKey == editing }?.let { c -> BillStatus(c, 0.0) }
     if (bill != null) {
+        val sip = bill.commitment.kind == CommitmentKind.SAVING
         var text by remember(bill.commitment.payeeKey) { mutableStateOf(bill.commitment.expected.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }) }
         val amount = text.toDoubleOrNull()?.takeIf { it > 0 }
         AlertDialog(
@@ -154,8 +226,8 @@ fun BillsPage(
             title = { Text(payeeTitle(bill.commitment.name)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Field("Amount set aside each month", text, { text = it }, prefix = "₹", numeric = true)
-                    TonalAction("Remove bill", { onRemove(bill.commitment.payeeKey); editing = null }, destructive = true)
+                    Field(if (sip) "Amount saved each month" else "Amount set aside each month", text, { text = it }, prefix = "₹", numeric = true)
+                    TonalAction(if (sip) "Remove SIP" else "Remove bill", { onRemove(bill.commitment.payeeKey); editing = null }, destructive = true)
                 }
             },
             confirmButton = { TextButton(enabled = amount != null, onClick = { onSetExpected(bill.commitment.payeeKey, amount!!); editing = null }) { Text("Save") } },

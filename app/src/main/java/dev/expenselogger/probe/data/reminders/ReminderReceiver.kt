@@ -27,6 +27,10 @@ class ReminderReceiver : BroadcastReceiver() {
                     } catch (_: Exception) {
                         // Best-effort: a reminder that can't be built is simply skipped.
                     }
+                    try {
+                        MissedSavingAlert.check(app)
+                    } catch (_: Exception) {
+                    }
                 }
                 Reminders.reschedule(app)
             } catch (_: Throwable) {

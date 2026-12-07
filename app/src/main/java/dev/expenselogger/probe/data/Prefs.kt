@@ -69,6 +69,16 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("not_saving_ids", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
         set(v) = sp.edit { putStringSet("not_saving_ids", v.map { it.toString() }.toSet()) }
 
+    /** Payee keys you said "not a bill / not a SIP" to, so they aren't suggested again. */
+    var dismissedSuggestions: Set<String>
+        get() = sp.getStringSet("dismissed_suggestions", emptySet())!!
+        set(v) = sp.edit { putStringSet("dismissed_suggestions", v) }
+
+    /** Missed-SIP alerts already shown, as "<payeeKey>|<budget month start>", so each shows once. */
+    var missedSavingAlerts: Set<String>
+        get() = sp.getStringSet("missed_saving_alerts", emptySet())!!
+        set(v) = sp.edit { putStringSet("missed_saving_alerts", v) }
+
     var bankHeaders: Set<String>
         get() = sp.getStringSet("headers", null) ?: Senders.DEFAULT_BANK_HEADERS
         set(v) = sp.edit { putStringSet("headers", v) }
