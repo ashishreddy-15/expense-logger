@@ -12,6 +12,7 @@ import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.insights.Streaks
 import dev.expenselogger.probe.ledger.Category
+import dev.expenselogger.probe.ledger.Investment
 import dev.expenselogger.probe.ledger.Ledger
 import dev.expenselogger.probe.ledger.Payment
 import dev.expenselogger.probe.ledger.SmsSpend
@@ -41,6 +42,13 @@ object LedgerRepository {
             TxnKind.REFUND -> SmsSpend(r.sms.id, r.sms.timeMillis, -t.amount, t.counterparty, t.account)
             else -> null
         }
+    }
+
+    /** Investments (SIP, MF, PPF...) and withdrawals from them, newest first. */
+    fun investments(rows: List<SmsRow>): List<Investment> = rows.mapNotNull { r ->
+        val t = r.result as? ParseResult.Transaction ?: return@mapNotNull null
+        if (t.kind != TxnKind.INVESTMENT) null
+        else Investment(r.sms.id, r.sms.timeMillis, t.amount, t.counterparty, t.account, t.outflow)
     }
 
     /** Build from an already-read inbox (the ViewModel caches it). */

@@ -67,6 +67,12 @@ data class Payment(
     val needsCategory: Boolean get() = !isRefund && categoryId == null
 }
 
+/**
+ * Money put into (outflow) or taken out of savings and investments, from an SMS the parser or you
+ * marked as an investment. Never spending.
+ */
+data class Investment(val smsId: Long, val timeMillis: Long, val amount: Double, val payee: String?, val account: String?, val outflow: Boolean)
+
 /** What you set on a single payment. */
 data class Assignment(val paymentId: String, val categoryId: String?, val worth: Boolean?, val note: String?)
 

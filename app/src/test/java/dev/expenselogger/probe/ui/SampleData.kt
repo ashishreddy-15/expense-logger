@@ -67,13 +67,17 @@ object SampleData {
             "Sent Rs.185.00 From HDFC Bank A/C *1234 To MEDPLUS On 14/12/26 Ref 634812090032 Not You? Call 18002586161",
             "Rs.1,299.00 spent on HDFC Bank Card x9012 at MYNTRA on 2026-12-14:20:31:07. Avl Lmt: Rs.84,210. Not you? Call 18002586161",
         )
-        val rows = sms.takeLast(3).zip(todaysTexts).map { (sp, body) ->
-            val address = "AX-HDFCBK-S"
-            SmsRow(
-                RawSms(sp.smsId, address, body, sp.timeMillis, 1),
-                1, Senders.classify(address), TransactionParser.parseSms(address, body, ParserConfig()),
+        val address = "AX-HDFCBK-S"
+        fun row(smsId: Long, time: Long, body: String) =
+            SmsRow(RawSms(smsId, address, body, time, 1), 1, Senders.classify(address), TransactionParser.parseSms(address, body, ParserConfig()))
+        val rows = sms.takeLast(3).zip(todaysTexts).map { (sp, body) -> row(sp.smsId, sp.timeMillis, body) } +
+            // This month's savings & investments (parsed as INVESTMENT, so never spending).
+            listOf(
+                row(9001, at(now.withDayOfMonth(5).withHour(7)), "Rs.5000.00 debited from A/c XX1234 on 05-12-26 towards ACH D- NEXTBILLION TECHNOLOGY SIP Ref 1234567"),
+                row(9002, at(now.withDayOfMonth(9).withHour(19)), "Sent Rs.3000.00 From HDFC Bank A/C *1234 To ZERODHA BROKING LTD On 09/12/26 Ref 634812011111"),
+                row(9003, at(now.withDayOfMonth(2).withHour(11)), "INR 2,000.00 debited from A/c XX1234 on 02-DEC-26 for PPF A/c XX4321 contribution"),
+                row(9004, at(now.withDayOfMonth(11).withHour(15)), "Rs.4,000.00 credited to A/c XX1234 on 11-12-26 by NEFT from ICICI PRUDENTIAL MUTUAL FUND"),
             )
-        }
         sms += SmsSpend(id++, at(now.minusDays(3)), -400.0, "SWIGGY", "1234")
 
         val rules = mapOf(
