@@ -136,6 +136,17 @@ class InsightsTest {
         }
     }
 
+    @Test fun billUsualDayIsDayOfLatestEarlierPayment() {
+        val events = listOf(
+            SpendEvent(at(2026, 9, 5), 18_000.0, "Landlord"),
+            SpendEvent(at(2026, 10, 18), 18_000.0, "Landlord"),
+            SpendEvent(at(2026, 10, 25), -500.0, "Landlord"), // refund is not a payment
+            SpendEvent(at(2026, 11, 3), 18_000.0, "Landlord"), // this period, not "earlier"
+        )
+        assertEquals(18, novReport(events, 5).bills.single().usualDay)
+        assertEquals(null, novReport(flex(5), 5).bills.single().usualDay)
+    }
+
     @Test fun unpaidBillIsSetAsideAndPaidAmountWins() {
         val unpaid = novReport(flex(5), 5)
         assertEquals(false, unpaid.bills.single().isPaid)

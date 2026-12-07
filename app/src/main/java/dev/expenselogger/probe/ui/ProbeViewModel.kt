@@ -198,6 +198,14 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Changes what a bill sets aside each month. */
+    fun setBillExpected(payeeKey: String, amount: Double) {
+        val c = _state.value.commitments.firstOrNull { it.payeeKey == payeeKey } ?: return
+        if (amount > 0) mutate { ledger.upsertCommitment(c.copy(expected = amount)) }
+    }
+
+    fun removeBill(payeeKey: String) = mutate { ledger.removeCommitment(payeeKey) }
+
     /** false = regret, true = no regret, null = clear. */
     fun setWorth(paymentId: String, worth: Boolean?) = mutate { ledger.setWorth(paymentId, worth) }
 

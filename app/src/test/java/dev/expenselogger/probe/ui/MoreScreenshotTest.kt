@@ -12,6 +12,7 @@ import dev.expenselogger.probe.parser.Senders
 import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.ui.more.AboutPage
 import dev.expenselogger.probe.ui.more.AccountsPage
+import dev.expenselogger.probe.ui.more.BillsPage
 import dev.expenselogger.probe.ui.more.BudgetPage
 import dev.expenselogger.probe.ui.more.CategoriesPage
 import dev.expenselogger.probe.ui.more.CategoryEditPage
@@ -75,6 +76,26 @@ class MoreScreenshotTest {
     private val budget: @Composable () -> Unit = { BudgetPage(state.budget, PaddingValues(), {}, {}, today = SampleData.now.toLocalDate()) }
     @Test fun budgetLight() = shot("more-budget-light", content = budget)
     @Test fun budgetDark() = shot("more-budget-dark", dark = true, content = budget)
+
+    private val billsState: UiState by lazy {
+        val base = SampleData.state()
+        val t = SampleData.nowMillis
+        fun ev(day: Int, amt: Double, payee: String) = dev.expenselogger.probe.insights.SpendEvent(
+            java.time.LocalDate.of(2026, 12, day).atTime(10, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), amt, payee)
+        val cs = listOf(
+            dev.expenselogger.probe.insights.Commitment("SHARMA PROPERTIES", "SHARMA PROPERTIES", 15_000.0),
+            dev.expenselogger.probe.insights.Commitment("ACT FIBERNET", "ACT FIBERNET", 999.0),
+        )
+        val events = listOf(ev(1, 15_000.0, "SHARMA PROPERTIES"), ev(18, 999.0, "ACT FIBERNET").copy(timeMillis = java.time.LocalDate.of(2026, 11, 18).atTime(10, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()))
+        val pay = dev.expenselogger.probe.ledger.Payment("sms:1", events[0].timeMillis, 15_000.0, "SHARMA PROPERTIES", null, dev.expenselogger.probe.ledger.PaymentSource.SMS, "rent", null, null, null, isNeed = true, isBill = true)
+        val report = dev.expenselogger.probe.insights.Insights.report(events, base.budget.copy(monthlyBudget = 45_000.0), t, java.time.ZoneId.systemDefault(), cs)
+        base.copy(commitments = cs, report = report, budget = base.budget.copy(monthlyBudget = 45_000.0), payments = listOf(pay))
+    }
+    private val bills: @Composable () -> Unit = { BillsPage(billsState, PaddingValues(), {}, { _, _ -> }, {}) }
+    @Test fun billsLight() = shot("more-bills-light", content = bills)
+    @Test fun billsDark() = shot("more-bills-dark", dark = true, content = bills)
+    @Test fun billsEmpty() = shot("more-bills-empty-light") { BillsPage(state.copy(report = state.report!!.copy(bills = emptyList())), PaddingValues(), {}, { _, _ -> }, {}) }
+    @Test fun budgetWithBills() = shot("more-budget-bills-light") { BudgetPage(billsState.budget, PaddingValues(), {}, {}, today = SampleData.now.toLocalDate(), billsSetAside = 15_999.0) }
 
     private val categories: @Composable () -> Unit = { CategoriesPage(state.categories, PaddingValues(), {}, {}) }
     @Test fun categoriesLight() = shot("more-categories-light", content = categories)

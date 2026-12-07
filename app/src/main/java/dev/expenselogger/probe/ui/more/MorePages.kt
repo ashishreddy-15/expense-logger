@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PrivacyTip
@@ -72,7 +73,7 @@ import java.util.Locale
 
 /** Sub-pages of Settings, with the page each one goes back to. */
 enum class MorePage(val parentName: String?) {
-    HOME(null), BUDGET("HOME"), CATEGORIES("HOME"), CATEGORY_EDIT("CATEGORIES"), NOTIFICATIONS("HOME"),
+    HOME(null), BUDGET("HOME"), BILLS("BUDGET"), CATEGORIES("HOME"), CATEGORY_EDIT("CATEGORIES"), NOTIFICATIONS("HOME"),
     ACCOUNTS("HOME"), NOT_COUNTED("HOME"), SENDERS("HOME"), SCAN("HOME"), SMS_LOG("HOME"),
     ABOUT("HOME"), PERMISSIONS("ABOUT"), NOTIF_LOG("ABOUT");
 
@@ -189,7 +190,7 @@ fun MoreHome(
 private fun num(d: Double?) = d?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
 
 @Composable
-fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, onSave: (BudgetSettings) -> Unit, today: LocalDate = LocalDate.now(), billsSetAside: Double = 0.0) {
+fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, onSave: (BudgetSettings) -> Unit, today: LocalDate = LocalDate.now(), billsSetAside: Double = 0.0, onOpenBills: () -> Unit = {}) {
     var monthly by rememberSaveable(budget) { mutableStateOf(num(budget.monthlyBudget)) }
     var startDay by rememberSaveable(budget) { mutableStateOf(budget.periodStartDay.toString()) }
     var income by rememberSaveable(budget) { mutableStateOf(num(budget.monthlyIncome)) }
@@ -225,14 +226,18 @@ fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, o
                 )
             }
         }
-        if (billsSetAside > 0) {
-            item {
-                Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Monthly bills: ${money(billsSetAside)} set aside", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
-                    val b = edited.monthlyBudget
-                    if (b != null && billsSetAside > b) {
-                        StatusMark(StatusLevel.WARNING, "Bills take ${money(billsSetAside)} of your ${money(b)} budget")
-                    }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(12.dp))
+                RowsCard {
+                    SettingsRow(
+                        "Monthly bills", if (billsSetAside > 0) "${money(billsSetAside)} set aside" else "None yet", onClick = onOpenBills,
+                        icon = Icons.Outlined.Receipt,
+                    )
+                }
+                val b = edited.monthlyBudget
+                if (b != null && billsSetAside > b) {
+                    StatusMark(StatusLevel.WARNING, "Bills take ${money(billsSetAside)} of your ${money(b)} budget", Modifier.padding(horizontal = 4.dp))
                 }
             }
         }
