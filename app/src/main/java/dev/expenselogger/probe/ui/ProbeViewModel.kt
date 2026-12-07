@@ -20,6 +20,8 @@ import dev.expenselogger.probe.data.SmsPipeline
 import dev.expenselogger.probe.data.SmsRepo
 import dev.expenselogger.probe.data.SmsRow
 import dev.expenselogger.probe.insights.BudgetSettings
+import dev.expenselogger.probe.insights.Commitment
+import dev.expenselogger.probe.insights.CommitmentKind
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.insights.CategoryReport
@@ -120,6 +122,8 @@ data class UiState(
     val categories: List<Category> = emptyList(),
     val categoryReport: CategoryReport? = null,
     val streaks: Streaks? = null,
+    /** Monthly commitments (bills set aside from the budget). */
+    val commitments: List<Commitment> = emptyList(),
     val reminders: ReminderSettings = ReminderSettings(),
     /** Message shapes you said to always ignore, newest first. */
     val ignorePatterns: List<IgnorePattern> = emptyList(),
@@ -181,6 +185,16 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         mutate {
             ledger.setCategory(paymentId, categoryId)
             if (rememberPayee) Ledger.payeeKey(payee)?.let { ledger.setPayeeRule(it, categoryId) }
+        }
+    }
+
+    /** Marks the payment's payee as a monthly bill (expected = this payment's amount), or removes the mark. */
+    fun setMonthlyBill(paymentId: String, on: Boolean) {
+        val p = _state.value.payments.firstOrNull { it.id == paymentId } ?: return
+        val key = Ledger.payeeKey(p.payee) ?: return
+        mutate {
+            if (on) ledger.upsertCommitment(Commitment(key, p.payee.orEmpty(), p.amount, CommitmentKind.BILL))
+            else ledger.removeCommitment(key)
         }
     }
 
@@ -531,6 +545,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     categories = result.snap.categories,
                     categoryReport = result.snap.categoryReport,
                     streaks = result.snap.streaks,
+                    commitments = result.snap.commitments,
                     ignorePatterns = result.patterns,
                     marks = result.marks,
                 )

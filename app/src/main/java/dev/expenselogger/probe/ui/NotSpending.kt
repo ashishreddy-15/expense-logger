@@ -89,6 +89,7 @@ fun PaymentDetails(
     onNote: (String?) -> Unit,
     onDeleteCash: () -> Unit,
     onNotSpending: (NotSpendingReason, Boolean) -> Unit,
+    onMonthlyBill: ((Boolean) -> Unit)? = null,
 ) {
     var asking by rememberSaveable(p.id) { mutableStateOf(false) }
     val message = messageFor(s, p.id)
@@ -102,7 +103,7 @@ fun PaymentDetails(
         PaymentSheet(
             p, s.categories, onDismiss = onDismiss, onCategorize = onCategorize, onWorth = onWorth,
             onNote = onNote, onDeleteCash = onDeleteCash,
-            message = message,
+            message = message, onMonthlyBill = onMonthlyBill,
             onNotSpending = if (p.source == PaymentSource.SMS && !p.isRefund) ({ asking = true }) else null,
         )
     }

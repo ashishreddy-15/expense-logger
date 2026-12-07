@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import dev.expenselogger.probe.insights.Commitment
+import dev.expenselogger.probe.insights.CommitmentKind
 import dev.expenselogger.probe.ledger.Assignment
 import dev.expenselogger.probe.ledger.CashExpense
 import dev.expenselogger.probe.ledger.Categories
@@ -17,7 +19,7 @@ import java.time.LocalDate
  * payees, cash spends and which days you reviewed. On-device only.
  */
 class LedgerStore private constructor(context: Context) :
-    SQLiteOpenHelper(context, "ledger.db", null, 2) {
+    SQLiteOpenHelper(context, "ledger.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -31,10 +33,40 @@ class LedgerStore private constructor(context: Context) :
         db.execSQL("CREATE TABLE reviewed_day(day TEXT PRIMARY KEY)")
         Categories.DEFAULTS.forEachIndexed { i, c -> db.insert("category", null, c.toValues(i)) }
         createV2(db)
+        createV3(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createV2(db)
+        if (oldVersion < 3) createV3(db)
+    }
+
+    /** v3: monthly commitments (bills set aside from the budget). */
+    private fun createV3(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS commitment(payee TEXT PRIMARY KEY, name TEXT NOT NULL, expected REAL NOT NULL, kind TEXT NOT NULL)")
+    }
+
+    // ---- commitments
+
+    fun commitments(): List<Commitment> =
+        readableDatabase.rawQuery("SELECT payee,name,expected,kind FROM commitment ORDER BY name", null).use { c ->
+            buildList {
+                while (c.moveToNext()) add(
+                    Commitment(
+                        payeeKey = c.getString(0), name = c.getString(1), expected = c.getDouble(2),
+                        kind = runCatching { CommitmentKind.valueOf(c.getString(3)) }.getOrDefault(CommitmentKind.BILL),
+                    ),
+                )
+            }
+        }
+
+    fun upsertCommitment(c: Commitment) {
+        val v = ContentValues().apply { put("payee", c.payeeKey); put("name", c.name); put("expected", c.expected); put("kind", c.kind.name) }
+        writableDatabase.insertWithOnConflict("commitment", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun removeCommitment(payeeKey: String) {
+        writableDatabase.delete("commitment", "payee=?", arrayOf(payeeKey))
     }
 
     /** v2: "Not spending" marks on single messages, and message shapes to always ignore. */

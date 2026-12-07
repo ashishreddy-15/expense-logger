@@ -71,6 +71,7 @@ class TodayActions(
     val addCash: (Double, String?, String?) -> Unit = { _, _, _ -> },
     val deleteCash: (String) -> Unit = {},
     val notSpending: (String, NotSpendingReason, Boolean) -> Unit = { _, _, _ -> },
+    val setMonthlyBill: (String, Boolean) -> Unit = { _, _ -> },
     /** Hero tapped: open Settings -> Budget. */
     val editBudget: () -> Unit = {},
 )
@@ -83,7 +84,7 @@ fun TodayScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -
             nav = nav, allowSms = perms.requestSms,
             categorize = vm::categorize, setWorth = vm::setWorth, setNote = vm::setNote,
             addCash = { a, p, c -> vm.addCash(a, p, c) }, deleteCash = vm::deleteCash,
-            notSpending = vm::notSpending, editBudget = onEditBudget,
+            notSpending = vm::notSpending, setMonthlyBill = vm::setMonthlyBill, editBudget = onEditBudget,
         ),
     )
 }
@@ -167,6 +168,7 @@ fun TodayContent(
             onCategorize = { c, rem -> a.categorize(p.id, c, rem) },
             onWorth = { a.setWorth(p.id, it) }, onNote = { a.setNote(p.id, it) }, onDeleteCash = { a.deleteCash(p.id) },
             onNotSpending = { reason, always -> a.notSpending(p.id, reason, always) },
+            onMonthlyBill = { a.setMonthlyBill(p.id, it) },
         )
     }
     if (addingCash) CashSheet(s.categories, onDismiss = { addingCash = false }) { amt, who, cat -> a.addCash(amt, who, cat); addingCash = false }
@@ -175,8 +177,9 @@ fun TodayContent(
 private fun todayLevel(r: Report): StatusLevel? {
     val limit = r.dailyAllowance ?: return null
     return when {
-        r.spentToday > limit -> StatusLevel.CRITICAL
-        r.spentToday > limit * 0.8 -> StatusLevel.WARNING
+        // Against the daily limit: bill payments are set aside, so they never count here.
+        r.flexibleSpentToday > limit -> StatusLevel.CRITICAL
+        r.flexibleSpentToday > limit * 0.8 -> StatusLevel.WARNING
         else -> StatusLevel.GOOD
     }
 }
@@ -211,9 +214,9 @@ private fun Hero(r: Report, s: UiState, pending: Int, onEdit: () -> Unit) {
                 if (over) "  over" else "  left", style = MaterialTheme.typography.bodyLarge, color = C.ink2,
                 modifier = Modifier.alignByBaseline().weight(1f),
             )
-            Text("${money(r.spentToday)} spent", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, modifier = Modifier.alignByBaseline())
+            Text("${money(r.flexibleSpentToday)} spent", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, modifier = Modifier.alignByBaseline())
         }
-        SegmentedMeter(if (limit <= 0) 1f else (r.spentToday / limit).toFloat(), statusColor(level))
+        SegmentedMeter(if (limit <= 0) 1f else (r.flexibleSpentToday / limit).toFloat(), statusColor(level))
         val reviewed = s.streaks?.reviewedToday == true
         val streak = s.streaks?.reviewDays ?: 0
         val tomorrow = r.tomorrowAllowance
@@ -238,9 +241,10 @@ private fun Hero(r: Report, s: UiState, pending: Int, onEdit: () -> Unit) {
 @Composable
 private fun WeekStrip(r: Report, selected: LocalDate, onSelect: (LocalDate) -> Unit) {
     val budget = r.settings.monthlyBudget
-    val share = budget?.let { it / r.period.days }
+    // Bills are set aside, so the bars and the line are flexible spending only.
+    val share = r.evenShare.takeIf { budget != null }
     val days = (6 downTo 0).map { r.today.minusDays(it.toLong()) }
-    val values = days.map { r.daily[it] ?: 0.0 }
+    val values = days.map { r.dailyFlexible[it] ?: 0.0 }
     val over = if (share == null) 0 else values.count { it > share }
     val top = maxOf(values.maxOrNull() ?: 0.0, share ?: 0.0).takeIf { it > 0 } ?: 1.0
     val critical = C.critical

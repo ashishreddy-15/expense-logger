@@ -36,6 +36,27 @@ data class Period(val start: LocalDate, val endExclusive: LocalDate) {
 
 enum class PaceStatus { ON_TRACK, WATCH, OVER }
 
+/** Bill: set aside from the budget up front. Saving: outside the budget (see TODO.md, B and C). */
+enum class CommitmentKind { BILL, SAVING }
+
+/**
+ * A monthly commitment: a payee you pay every month (rent, Wi-Fi, a SIP) and how much you
+ * expect. [payeeKey] is [Insights.normalizePayee] of the payee as banks print it.
+ */
+data class Commitment(
+    val payeeKey: String,
+    val name: String,
+    val expected: Double,
+    val kind: CommitmentKind = CommitmentKind.BILL,
+)
+
+/** A bill this budget month: what was paid to it so far (0 = not paid yet). */
+data class BillStatus(val commitment: Commitment, val paid: Double) {
+    val isPaid: Boolean get() = paid > 0
+    /** What the budget keeps for it: the amount paid, or the expected amount until it's paid. */
+    val setAside: Double get() = if (isPaid) paid else commitment.expected
+}
+
 data class Pace(
     /** What you'd have spent by end of today if spending evenly. */
     val expectedByToday: Double,
@@ -97,6 +118,24 @@ data class Report(
     /** Hours of work this period's spending equals (null without income). */
     val hoursOfWork: Double?,
     val hourlyRate: Double?,
+    // ---- Monthly bills (TODO.md C). spentToday/spentPeriod/daily stay TOTALS (bills included).
+    // dailyAllowance, leftToday, tomorrowAllowance, pace, projected (= bills + flexible
+    // projection) and daysOverAllowance are worked out on the FLEXIBLE part only.
+    /** Every BILL commitment for this period, paid or not. */
+    val bills: List<BillStatus> = emptyList(),
+    /** Sum of [BillStatus.setAside]. */
+    val billsSetAside: Double = 0.0,
+    /** Budget minus [billsSetAside], at least 0. Null without budget. */
+    val flexibleBudget: Double? = null,
+    /** Spending today / this period that isn't a bill payment. */
+    val flexibleSpentToday: Double = 0.0,
+    val flexibleSpentPeriod: Double = 0.0,
+    /** Flexible net spend per day (same range as [daily]). */
+    val dailyFlexible: Map<LocalDate, Double> = emptyMap(),
+    /** Even daily share of the flexible budget (the dashed line, streaks). Null without budget. */
+    val evenShare: Double? = null,
+    /** Yesterday's daily limit, worked out the same way as today's. Null without budget. */
+    val yesterdayAllowance: Double? = null,
 )
 
 object Insights {
@@ -112,6 +151,8 @@ object Insights {
         settings: BudgetSettings,
         nowMillis: Long,
         zone: ZoneId = ZoneId.systemDefault(),
+        /** Monthly commitments; only BILL ones affect the budget. A spend is a bill payment when its payee matches. */
+        commitments: List<Commitment> = emptyList(),
     ): Report {
         fun dateOf(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
 
@@ -120,19 +161,37 @@ object Insights {
         val last = period.previous(settings.periodStartDay)
         val dayIdx = period.indexOf(today)
 
+        // ---- bills: a spend is a bill payment when its payee matches a BILL commitment
+        val billList = commitments.filter { it.kind == CommitmentKind.BILL }
+        val billIndex = HashMap<String, Int>()
+        billList.forEachIndexed { i, c -> billIndex.putIfAbsent(c.payeeKey, i) }
+        fun billOf(e: SpendEvent): Int? = billIndex[normalizePayee(e.payee)]
+
         val daily = HashMap<LocalDate, Double>()
+        val flexDaily = HashMap<LocalDate, Double>()
         val dailyCount = HashMap<LocalDate, Int>()
         for (e in events) {
             val d = dateOf(e.timeMillis)
             daily[d] = (daily[d] ?: 0.0) + e.amount
+            if (billOf(e) == null) flexDaily[d] = (flexDaily[d] ?: 0.0) + e.amount
             if (e.amount > 0) dailyCount[d] = (dailyCount[d] ?: 0) + 1
         }
         fun spendOn(d: LocalDate) = daily[d] ?: 0.0
-        fun sumDays(from: LocalDate, toExclusive: LocalDate): Double {
+        fun sumOver(m: Map<LocalDate, Double>, from: LocalDate, toExclusive: LocalDate): Double {
             var s = 0.0
             var d = from
-            while (d.isBefore(toExclusive)) { s += spendOn(d); d = d.plusDays(1) }
+            while (d.isBefore(toExclusive)) { s += m[d] ?: 0.0; d = d.plusDays(1) }
             return s
+        }
+        fun sumDays(from: LocalDate, toExclusive: LocalDate) = sumOver(daily, from, toExclusive)
+        fun billStatuses(p: Period, toExclusive: LocalDate): List<BillStatus> {
+            val paid = DoubleArray(billList.size)
+            for (e in events) {
+                val i = billOf(e) ?: continue
+                val d = dateOf(e.timeMillis)
+                if (d in p && d.isBefore(toExclusive)) paid[i] += e.amount
+            }
+            return billList.mapIndexed { i, c -> BillStatus(c, paid[i]) }
         }
         fun cumulative(p: Period, upToIndexInclusive: Int): List<Double> {
             var run = 0.0
@@ -143,13 +202,21 @@ object Insights {
         val spentPeriod = sumDays(period.start, today.plusDays(1))
         val spentBeforeToday = spentPeriod - spentToday
 
+        // ---- flexible part: spending that isn't a bill payment, against budget minus bills set aside
+        val bills = billStatuses(period, today.plusDays(1))
+        val billsSetAside = bills.sumOf { it.setAside }
+        val flexToday = flexDaily[today] ?: 0.0
+        val flexPeriod = sumOver(flexDaily, period.start, today.plusDays(1))
+        val flexBeforeToday = flexPeriod - flexToday
+
         // ---- budget, allowance, pace
         val budget = settings.monthlyBudget?.takeIf { it > 0 }
         val daysLeftInclToday = period.days - dayIdx
-        val allowance = budget?.let { max(0.0, it - spentBeforeToday) / daysLeftInclToday }
-        val pace = budget?.let {
+        val flexBudget = budget?.let { max(0.0, it - billsSetAside) }
+        val allowance = flexBudget?.let { max(0.0, it - flexBeforeToday) / daysLeftInclToday }
+        val pace = flexBudget?.let {
             val expected = it * (dayIdx + 1) / period.days
-            val ahead = spentPeriod - expected
+            val ahead = flexPeriod - expected
             val status = when {
                 ahead <= 0 -> PaceStatus.ON_TRACK
                 ahead <= 0.10 * it -> PaceStatus.WATCH
@@ -157,7 +224,22 @@ object Insights {
             }
             Pace(expected, ahead, status)
         }
-        val projected = if (dayIdx >= 2) spentPeriod / (dayIdx + 1) * period.days else null
+        val projected = if (dayIdx >= 2) billsSetAside + flexPeriod / (dayIdx + 1) * period.days else null
+
+        // ---- yesterday's limit, worked out the way today's is (flexible numbers)
+        val yesterdayAllowance = flexBudget?.let { fb ->
+            if (dayIdx >= 1) {
+                val y = dayIdx - 1
+                val before = sumOver(flexDaily, period.start, period.start.plusDays(y.toLong()))
+                max(0.0, fb - before) / (period.days - y)
+            } else {
+                // Yesterday was the last day of the previous budget month, with that month's bills.
+                val lastBills = billStatuses(last, last.endExclusive).sumOf { it.setAside }
+                val lastFlex = max(0.0, budget - lastBills)
+                val before = sumOver(flexDaily, last.start, last.endExclusive.minusDays(1))
+                max(0.0, lastFlex - before)
+            }
+        }
 
         val cumThis = cumulative(period, dayIdx)
         val cumLast = cumulative(last, last.days - 1)
@@ -244,8 +326,8 @@ object Insights {
         val noSpend = (0..dayIdx).count { i -> (dailyCount[period.start.plusDays(i.toLong())] ?: 0) == 0 }
         val overDays = if (budget != null) {
             // A day is "over" if it spent more than an even share of the budget.
-            val evenDay = budget / period.days
-            (0..dayIdx).count { i -> spendOn(period.start.plusDays(i.toLong())) > evenDay }
+            val evenDay = flexBudget!! / period.days
+            (0..dayIdx).count { i -> (flexDaily[period.start.plusDays(i.toLong())] ?: 0.0) > evenDay }
         } else 0
 
         val hourly = settings.monthlyIncome?.takeIf { it > 0 }?.let { it / settings.hoursPerMonth }
@@ -257,8 +339,8 @@ object Insights {
             spentToday = spentToday,
             spentPeriod = spentPeriod,
             dailyAllowance = allowance,
-            leftToday = allowance?.let { it - spentToday },
-            tomorrowAllowance = budget?.takeIf { daysLeftInclToday > 1 }?.let { max(0.0, it - spentBeforeToday - spentToday) / (daysLeftInclToday - 1) },
+            leftToday = allowance?.let { it - flexToday },
+            tomorrowAllowance = flexBudget?.takeIf { daysLeftInclToday > 1 }?.let { max(0.0, it - flexBeforeToday - flexToday) / (daysLeftInclToday - 1) },
             pace = pace,
             projected = projected,
             cumulativeThis = cumThis,
@@ -279,6 +361,14 @@ object Insights {
             biggest = spends.sortedByDescending { it.amount }.take(5),
             hoursOfWork = hourly?.let { spentPeriod / it },
             hourlyRate = hourly,
+            bills = bills,
+            billsSetAside = billsSetAside,
+            flexibleBudget = flexBudget,
+            flexibleSpentToday = flexToday,
+            flexibleSpentPeriod = flexPeriod,
+            dailyFlexible = flexDaily.filterKeys { !it.isBefore(calendarStart) },
+            evenShare = flexBudget?.let { it / period.days },
+            yesterdayAllowance = yesterdayAllowance,
         )
     }
 
