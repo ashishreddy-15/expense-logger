@@ -83,7 +83,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.CategorySource
 import dev.expenselogger.probe.ledger.Ledger
@@ -592,10 +591,19 @@ fun PaymentSheet(
     onNotSpending: (() -> Unit)? = null,
     /** Turns "Monthly bill" on or off for this payee; null hides the row. */
     onMonthlyBill: ((Boolean) -> Unit)? = null,
+    /** Saved rule category id for this payee, if "Use for all <payee> payments" is active. */
+    payeeRuleCategoryId: String? = null,
+    /** Turns "Use for all <payee> payments" on or off once a category is selected. */
+    onRememberPayee: ((Boolean) -> Unit)? = null,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showMessage by remember { mutableStateOf(false) }
-    var remember by remember { mutableStateOf(payment.payee != null && Insights.normalizePayee(payment.payee) != Insights.UNKNOWN_PAYEE) }
+    val payeeKey = Ledger.payeeKey(payment.payee)
+    val hasPayeeRule = payment.categoryId != null && payeeRuleCategoryId == payment.categoryId
+    var rememberForNew by remember(payment.id) {
+        mutableStateOf(if (payment.categoryId != null) hasPayeeRule else payeeKey != null)
+    }
+    val rememberPayee = if (payment.categoryId != null) hasPayeeRule else rememberForNew
     var editingNote by remember { mutableStateOf(false) }
     if (editingNote) NoteDialog(payment.note.orEmpty(), onDismiss = { editingNote = false }) { onNote(it.trim().ifEmpty { null }); editingNote = false }
     ModalBottomSheet(
@@ -619,14 +627,20 @@ fun PaymentSheet(
                 RegretToggle(payment.worth == false) { regret -> onWorth(if (regret) false else true) }
             }
             Label("Category")
-            CategoryGrid(categories, payment.categoryId) { c -> onCategorize(if (c.id == payment.categoryId) null else c.id, remember) }
+            CategoryGrid(categories, payment.categoryId) { c -> onCategorize(if (c.id == payment.categoryId) null else c.id, rememberPayee) }
             if (payment.payee != null && payment.categorySource == CategorySource.PAYEE_RULE) {
                 Text("Set automatically from ${payeeTitle(payment.payee)}", style = MaterialTheme.typography.bodySmall, color = C.ink3)
             }
-            if (payment.payee != null) {
+            if (payeeKey != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Use for all ${payeeTitle(payment.payee)} payments", style = MaterialTheme.typography.bodyMedium, color = C.ink, modifier = Modifier.weight(1f))
-                    Switch(checked = remember, onCheckedChange = { remember = it })
+                    Switch(
+                        checked = rememberPayee,
+                        onCheckedChange = { on ->
+                            rememberForNew = on
+                            if (payment.categoryId != null) onRememberPayee?.invoke(on)
+                        },
+                    )
                 }
             }
             if (onMonthlyBill != null && !payment.isRefund && Ledger.payeeKey(payment.payee) != null) {

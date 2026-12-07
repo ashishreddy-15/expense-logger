@@ -36,6 +36,8 @@ data class Snapshot(
     val commitments: List<Commitment> = emptyList(),
     /** "Looks like a monthly bill / SIP" suggestions. */
     val suggestions: List<Suggestion> = emptyList(),
+    /** Saved payee -> category rules ("Use for all <payee> payments"). */
+    val payeeRules: Map<String, String> = emptyMap(),
 )
 
 object LedgerRepository {
@@ -78,7 +80,8 @@ object LedgerRepository {
         val categories = store.categories()
         val commitments = store.commitments()
         val billKeys = commitments.filter { it.kind == CommitmentKind.BILL }.map { it.payeeKey }.toSet()
-        val payments = Ledger.build(smsSpends(rows), store.cash(), store.assignments(), store.payeeRules(), categories, billKeys)
+        val payeeRules = store.payeeRules()
+        val payments = Ledger.build(smsSpends(rows), store.cash(), store.assignments(), payeeRules, categories, billKeys)
         val zone = ZoneId.systemDefault()
         val settings = prefs.budget
         val report = Insights.report(Ledger.spendEvents(payments), settings, nowMillis, zone, commitments)
@@ -91,7 +94,7 @@ object LedgerRepository {
         val suggestions = Recurring.suggestions(
             Ledger.spendEvents(payments), savings, commitments, prefs.dismissedSuggestions, settings, today, zone,
         )
-        return Snapshot(rows, payments, categories, report, catReport, streaks, commitments, suggestions)
+        return Snapshot(rows, payments, categories, report, catReport, streaks, commitments, suggestions, payeeRules)
     }
 
     /** For background work (reminders): reads the inbox itself. */

@@ -32,6 +32,7 @@ import dev.expenselogger.probe.data.LedgerStore
 import dev.expenselogger.probe.data.ReminderSettings
 import dev.expenselogger.probe.data.reminders.Reminders
 import dev.expenselogger.probe.ledger.Category
+import dev.expenselogger.probe.ledger.CategorySource
 import dev.expenselogger.probe.ledger.Ledger
 import dev.expenselogger.probe.ledger.Payment
 import java.time.LocalDate
@@ -133,6 +134,8 @@ data class UiState(
     val marks: Map<Long, MarkReason> = emptyMap(),
     /** Last "Not spending" action, while it can still be undone: what to say in the Undo bar. */
     val undoLabel: String? = null,
+    /** Saved payee -> category rules ("Use for all <payee> payments"). */
+    val payeeRules: Map<String, String> = emptyMap(),
 )
 
 class ProbeViewModel(app: Application) : AndroidViewModel(app) {
@@ -187,6 +190,24 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         mutate {
             ledger.setCategory(paymentId, categoryId)
             if (rememberPayee) Ledger.payeeKey(payee)?.let { ledger.setPayeeRule(it, categoryId) }
+        }
+    }
+
+    /**
+     * Turns "Use for all <payee> payments" on or off for a payment that already has a category.
+     * Turning it off removes the payee rule while keeping this payment's own category.
+     */
+    fun setPayeeRule(paymentId: String, on: Boolean) {
+        val p = _state.value.payments.firstOrNull { it.id == paymentId } ?: return
+        val key = Ledger.payeeKey(p.payee) ?: return
+        val cat = p.categoryId ?: return
+        mutate {
+            if (on) {
+                ledger.setPayeeRule(key, cat)
+            } else {
+                if (p.categorySource == CategorySource.PAYEE_RULE) ledger.setCategory(paymentId, cat)
+                ledger.setPayeeRule(key, null)
+            }
         }
     }
 
@@ -566,6 +587,7 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
                     suggestions = result.snap.suggestions,
                     ignorePatterns = result.patterns,
                     marks = result.marks,
+                    payeeRules = result.snap.payeeRules,
                 )
             }
         }

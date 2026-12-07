@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.ledger.Payment
+import dev.expenselogger.probe.ledger.Ledger
 import dev.expenselogger.probe.ledger.PaymentSource
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.SpanStyle
@@ -90,6 +91,7 @@ fun PaymentDetails(
     onDeleteCash: () -> Unit,
     onNotSpending: (NotSpendingReason, Boolean) -> Unit,
     onMonthlyBill: ((Boolean) -> Unit)? = null,
+    onRememberPayee: ((Boolean) -> Unit)? = null,
 ) {
     var asking by rememberSaveable(p.id) { mutableStateOf(false) }
     val message = messageFor(s, p.id)
@@ -104,6 +106,8 @@ fun PaymentDetails(
             p, s.categories, onDismiss = onDismiss, onCategorize = onCategorize, onWorth = onWorth,
             onNote = onNote, onDeleteCash = onDeleteCash,
             message = message, onMonthlyBill = onMonthlyBill,
+            payeeRuleCategoryId = Ledger.payeeKey(p.payee)?.let { s.payeeRules[it] },
+            onRememberPayee = onRememberPayee,
             onNotSpending = if (p.source == PaymentSource.SMS && !p.isRefund) ({ asking = true }) else null,
         )
     }

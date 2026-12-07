@@ -74,6 +74,7 @@ class MonthActions(
     val deleteCash: (String) -> Unit = {},
     val notSpending: (String, NotSpendingReason, Boolean) -> Unit = { _, _, _ -> },
     val setMonthlyBill: (String, Boolean) -> Unit = { _, _ -> },
+    val setPayeeRule: (String, Boolean) -> Unit = { _, _ -> },
     /** "Count as spending" on an investment message (by SMS id). */
     val countInvestmentAsSpending: (Long) -> Unit = {},
 )
@@ -83,7 +84,7 @@ fun MonthScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -
     MonthContent(
         s, pad,
         MonthActions(
-            nav, vm::categorize, vm::setWorth, vm::setNote, vm::deleteCash, vm::notSpending, vm::setMonthlyBill,
+            nav, vm::categorize, vm::setWorth, vm::setNote, vm::deleteCash, vm::notSpending, vm::setMonthlyBill, vm::setPayeeRule,
             countInvestmentAsSpending = { id -> s.rows.firstOrNull { it.sms.id == id }?.let(vm::countAsSpending) },
         ),
     )
@@ -158,6 +159,7 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
             onWorth = { a.setWorth(p.id, it) }, onNote = { a.setNote(p.id, it) }, onDeleteCash = { a.deleteCash(p.id) },
             onNotSpending = { reason, always -> a.notSpending(p.id, reason, always) },
             onMonthlyBill = { a.setMonthlyBill(p.id, it) },
+            onRememberPayee = { a.setPayeeRule(p.id, it) },
         )
     }
 }
