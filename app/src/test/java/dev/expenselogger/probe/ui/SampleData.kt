@@ -31,10 +31,21 @@ object SampleData {
 
     /** Rent, paid on the 1st and marked as a monthly bill: set aside from the budget. */
     const val RENT = 15_000.0
-    private val rent = Commitment("SHARMA PROPERTIES", "SHARMA PROPERTIES", RENT, CommitmentKind.BILL)
+    private val rent = Commitment("SHARMA PROPERTIES", "Rent", RENT, CommitmentKind.BILL)
 
     /** [budget] is what's left for flexible spending; rent is added on top as a monthly bill. */
-    fun state(budget: Double? = 30_000.0, reviewedDays: Int = 5): UiState {
+    fun state(
+        budget: Double? = 30_000.0,
+        reviewedDays: Int = 5,
+        /** Pretend it is this moment (default: 14 Dec, 21:30). */
+        nowAt: LocalDateTime = now,
+        /** False: rent has not gone out yet this month. */
+        rentPaid: Boolean = true,
+        /** False: no savings & investments this month. */
+        investments: Boolean = true,
+    ): UiState {
+        val now = nowAt
+        val nowMillis = at(now)
         val rnd = Random(7)
         val sms = mutableListOf<SmsSpend>()
         var id = 1L
@@ -54,7 +65,7 @@ object SampleData {
             if (weekend && rnd.nextDouble() < 0.4) add(day.atTime(16, 0), 1200.0 + rnd.nextInt(2500), "AMAZON PAY INDIA")
             if (rnd.nextDouble() < 0.2) add(day.atTime(10, 30), 60.0 + rnd.nextInt(200), null)
             if (day.dayOfMonth == 5) add(day.atTime(11, 0), 499.0, "AIRTEL")
-            if (day.dayOfMonth == 1) add(day.atTime(10, 0), RENT, "SHARMA PROPERTIES")
+            if (day.dayOfMonth == 1 && (rentPaid || day != now.toLocalDate().withDayOfMonth(1))) add(day.atTime(10, 0), RENT, "SHARMA PROPERTIES")
             day = day.plusDays(1)
         }
         // Today: a few uncategorised ones.
@@ -67,18 +78,22 @@ object SampleData {
             "Sent Rs.185.00 From HDFC Bank A/C *1234 To MEDPLUS On 14/12/26 Ref 634812090032 Not You? Call 18002586161",
             "Rs.1,299.00 spent on HDFC Bank Card x9012 at MYNTRA on 2026-12-14:20:31:07. Avl Lmt: Rs.84,210. Not you? Call 18002586161",
         )
-        val rows = sms.takeLast(3).zip(todaysTexts).map { (sp, body) ->
-            val address = "AX-HDFCBK-S"
-            SmsRow(
-                RawSms(sp.smsId, address, body, sp.timeMillis, 1),
-                1, Senders.classify(address), TransactionParser.parseSms(address, body, ParserConfig()),
+        val address = "AX-HDFCBK-S"
+        fun row(smsId: Long, time: Long, body: String) =
+            SmsRow(RawSms(smsId, address, body, time, 1), 1, Senders.classify(address), TransactionParser.parseSms(address, body, ParserConfig()))
+        val rows = sms.takeLast(3).zip(todaysTexts).map { (sp, body) -> row(sp.smsId, sp.timeMillis, body) } +
+            // This month's savings & investments (parsed as INVESTMENT, so never spending).
+            if (!investments) emptyList() else listOf(
+                row(9001, at(now.withDayOfMonth(5).withHour(7)), "Sent Rs.5000.00 From HDFC Bank A/C *1234 To GROWW On 05/12/26 Ref 634812012222"),
+                row(9002, at(now.withDayOfMonth(9).withHour(19)), "Sent Rs.3000.00 From HDFC Bank A/C *1234 To ZERODHA BROKING LTD On 09/12/26 Ref 634812011111"),
+                row(9003, at(now.withDayOfMonth(2).withHour(11)), "INR 2,000.00 debited from A/c XX1234 on 02-DEC-26 for PPF A/c XX4321 contribution"),
+                row(9004, at(now.withDayOfMonth(11).withHour(15)), "Rs.4,000.00 credited to A/c XX1234 on 11-12-26 from ICICI PRU MF redemption"),
             )
-        }
         sms += SmsSpend(id++, at(now.minusDays(3)), -400.0, "SWIGGY", "1234")
 
         val rules = mapOf(
             "CHAI POINT" to "food", "OFFICE CANTEEN" to "food", "SWIGGY" to "food",
-            "BIGBASKET" to "groceries", "UBER INDIA" to "transport", "AIRTEL" to "bills",
+            "BIGBASKET" to "groceries", "UBER INDIA" to "transport", "AIRTEL" to "bills", "SHARMA PROPERTIES" to "home",
         )
         val assignments = sms.filter { it.payee == "AMAZON PAY INDIA" }.mapIndexed { i, s ->
             "sms:${s.smsId}" to Assignment("sms:${s.smsId}", "shopping", if (i % 3 == 0) false else null, null)

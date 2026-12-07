@@ -50,8 +50,8 @@ data class Commitment(
     val kind: CommitmentKind = CommitmentKind.BILL,
 )
 
-/** A bill this budget month: what was paid to it so far (0 = not paid yet). */
-data class BillStatus(val commitment: Commitment, val paid: Double) {
+/** A bill this budget month: what was paid to it so far (0 = not paid yet); [usualDay] = day of month of its latest payment before this period. */
+data class BillStatus(val commitment: Commitment, val paid: Double, val usualDay: Int? = null) {
     val isPaid: Boolean get() = paid > 0
     /** What the budget keeps for it: the amount paid, or the expected amount until it's paid. */
     val setAside: Double get() = if (isPaid) paid else commitment.expected
@@ -186,12 +186,14 @@ object Insights {
         fun sumDays(from: LocalDate, toExclusive: LocalDate) = sumOver(daily, from, toExclusive)
         fun billStatuses(p: Period, toExclusive: LocalDate): List<BillStatus> {
             val paid = DoubleArray(billList.size)
+            val usual = arrayOfNulls<Pair<LocalDate, Int>>(billList.size)
             for (e in events) {
                 val i = billOf(e) ?: continue
                 val d = dateOf(e.timeMillis)
                 if (d in p && d.isBefore(toExclusive)) paid[i] += e.amount
+                else if (d.isBefore(p.start) && e.amount > 0 && (usual[i]?.first?.isBefore(d) != false)) usual[i] = d to d.dayOfMonth
             }
-            return billList.mapIndexed { i, c -> BillStatus(c, paid[i]) }
+            return billList.mapIndexed { i, c -> BillStatus(c, paid[i], usual[i]?.second) }
         }
         fun cumulative(p: Period, upToIndexInclusive: Int): List<Double> {
             var run = 0.0

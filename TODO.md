@@ -1,6 +1,6 @@
 # TODO
 
-Plan reviewed 2026-12-07. Order of work:
+Plan reviewed 2026-12-07. Steps 1–4 done (2026-12-07); next: step 5. Order of work:
 
 | # | Step | Why at this point |
 |---|---|---|

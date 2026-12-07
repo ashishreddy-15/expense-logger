@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.expenselogger.probe.ui.more.AboutPage
 import dev.expenselogger.probe.ui.more.AccountsPage
+import dev.expenselogger.probe.ui.more.BillsPage
 import dev.expenselogger.probe.ui.more.BudgetPage
 import dev.expenselogger.probe.ui.more.CategoriesPage
 import dev.expenselogger.probe.ui.more.CategoryEditPage
@@ -58,8 +59,10 @@ fun MoreScreen(
         )
         MorePage.BUDGET -> BudgetPage(
             s.budget, pad, back, onSave = { vm.setBudget(it); if (direct) onClose() else page = MorePage.HOME },
-            billsSetAside = s.commitments.filter { it.kind == CommitmentKind.BILL }.sumOf { it.expected },
+            billsSetAside = s.report?.billsSetAside ?: s.commitments.filter { it.kind == CommitmentKind.BILL }.sumOf { it.expected },
+            onOpenBills = { page = MorePage.BILLS },
         )
+        MorePage.BILLS -> BillsPage(s, pad, back, onSetExpected = vm::setBillExpected, onRemove = vm::removeBill)
         MorePage.CATEGORIES -> CategoriesPage(s.categories, pad, back, onEdit = { editingId = it?.id; page = MorePage.CATEGORY_EDIT })
         MorePage.CATEGORY_EDIT -> key(editingId) {
             CategoryEditPage(

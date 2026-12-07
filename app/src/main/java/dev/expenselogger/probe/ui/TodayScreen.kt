@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.insights.Report
 import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.Payment
+import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.parser.NotSpendingReason
 import dev.expenselogger.probe.ui.more.Field
 import dev.expenselogger.probe.util.money
@@ -126,7 +127,7 @@ fun TodayContent(
                     if (s.scanning) "This takes a few seconds." else "Check Settings → Accounts & cards.",
                 )
                 else -> {
-                    Hero(r, s, pending, onEdit = a.editBudget)
+                    Hero(r, s, pending, todays.filter { it.isBill && !it.isRefund }, onEdit = a.editBudget)
                     Spacer(Modifier.height(Dimens.SectionGap))
                     WeekStrip(r, selected) { d -> selectedEpoch = (if (d == selected) today else d).toEpochDay() }
                     Spacer(Modifier.height(Dimens.SectionGap))
@@ -195,7 +196,7 @@ private fun todayStatus(level: StatusLevel) = when (level) {
  * three labelled numbers: tomorrow's limit, the review streak, and what's waiting for review.
  */
 @Composable
-private fun Hero(r: Report, s: UiState, pending: Int, onEdit: () -> Unit) {
+private fun Hero(r: Report, s: UiState, pending: Int, billsToday: List<Payment>, onEdit: () -> Unit) {
     val limit = r.dailyAllowance
     val left = r.leftToday
     val level = todayLevel(r)
@@ -217,6 +218,20 @@ private fun Hero(r: Report, s: UiState, pending: Int, onEdit: () -> Unit) {
             Text("${money(r.flexibleSpentToday)} spent", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, modifier = Modifier.alignByBaseline())
         }
         SegmentedMeter(if (limit <= 0) 1f else (r.flexibleSpentToday / limit).toFloat(), statusColor(level))
+        if (billsToday.isNotEmpty()) {
+            val what = if (billsToday.size == 1) {
+                val key = Insights.normalizePayee(billsToday[0].payee)
+                payeeTitle(r.bills.firstOrNull { it.commitment.payeeKey == key }?.commitment?.name ?: billsToday[0].payee)
+            } else "${billsToday.size} bills"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusPill("Bill", Tone.NEUTRAL, dot = false)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "$what ${money(billsToday.sumOf { it.amount })} paid today: already set aside, your limit is unchanged",
+                    style = MaterialTheme.typography.bodySmall, color = C.ink2,
+                )
+            }
+        }
         val reviewed = s.streaks?.reviewedToday == true
         val streak = s.streaks?.reviewDays ?: 0
         val tomorrow = r.tomorrowAllowance
