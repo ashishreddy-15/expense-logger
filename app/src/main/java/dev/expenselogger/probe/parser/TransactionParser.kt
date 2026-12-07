@@ -156,13 +156,14 @@ object TransactionParser {
             """\bCAMS\b|\bKFIN\w*|\bKARVY\b""",
             // Brokers and apps. Zerodha also appears inside UPI IDs ("zerodhabroking@...").
             """\bZERODHA""",
-            """\b(?:GROWW|NEXTBILLION|UPSTOX|RKSV|KUVERA|PAYTM ?MONEY|ANGEL (?:ONE|BROKING)|INDMONEY|RAISE SECURITIES|DHAN|ET ?MONEY)\b""",
+            """\b(?:GROWW|NEXTBILLION|UPSTOX|RKSV|KUVERA|PAYTM ?MONEY|ANGEL (?:ONE|BROKING)|INDMONEY|RAISE SECURITIES|ET ?MONEY)\b""",
             // Fund houses ("HDFC Bank" is not one, so the name must be followed by MF/AMC).
             """\b$FUND_HOUSE\s+(?:MUTUAL FUND|MF|AMC)\b""",
             """\b(?:MIRAE ASSET|PARAG PARIKH|PPFAS)\b""",
             """\bMUTUAL FUNDS?\b|\bMF\b|\bASSET MANAGEMENT\b""",
             // Keywords.
-            """\bSIP\b|\bPPF\b|\bNPS(?: TRUST)?\b|\bPRAN\b|\bSUKANYA\b|\bSSY\b""",
+            // Not bare "DHAN" (the broker) or "PRAN" (the NPS account): both are common names.
+            """\bSIP\b|\bPPF\b|\bNPS(?: TRUST)?\b|\bSUKANYA\b|\bSSY\b""",
             """\bRD\s+instal+ment\b|\brecurring deposit\b""",
             // Opening an FD is money put away; a plain "FD interest" credit is not matched.
             """\b(?:FD|fixed deposit|term deposit)\b[^.]{0,40}\b(?:opened|booked|created|booking)\b|\b(?:opened|booked|created)\b[^.]{0,20}\b(?:FD|fixed deposit)\b""",

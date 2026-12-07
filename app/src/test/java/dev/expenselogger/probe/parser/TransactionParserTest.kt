@@ -473,4 +473,11 @@ class TransactionParserTest {
         )
         assertEquals(TxnKind.SELF_TRANSFER, (r as ParseResult.Transaction).kind)
     }
+
+    @Test fun namesLikeBrokerOrNpsWordsStaySpending() {
+        for (payee in listOf("DHAN SINGH", "PRAN FOODS")) {
+            val body = "Sent Rs.250.00 From HDFC Bank A/C *1234 To $payee On 05/12/26 Ref 634812094411"
+            assertEquals(payee, TxnKind.DEBIT, txn("AX-HDFCBK-S", body).kind)
+        }
+    }
 }
