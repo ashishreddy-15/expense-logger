@@ -108,20 +108,7 @@ object ReminderText {
     }
 
     /** Yesterday's daily limit, worked out the same way the app works out today's. Null without a budget. */
-    fun yesterdayAllowance(report: Report): Double? {
-        val budget = report.settings.monthlyBudget?.takeIf { it > 0 } ?: return null
-        val dayIdx = report.period.indexOf(report.today)
-        return if (dayIdx >= 1) {
-            val y = dayIdx - 1
-            val before = if (y == 0) 0.0 else report.cumulativeThis.getOrElse(y - 1) { 0.0 }
-            max(0.0, budget - before) / (report.period.days - y)
-        } else {
-            // Yesterday was the last day of the previous budget month.
-            val y = report.cumulativeLast.size - 1
-            val before = if (y <= 0) 0.0 else report.cumulativeLast[y - 1]
-            max(0.0, budget - before)
-        }
-    }
+    fun yesterdayAllowance(report: Report): Double? = report.yesterdayAllowance
 
     // ---- Weekly recap
 

@@ -99,4 +99,108 @@ class InsightsTest {
         assertEquals(500.0, r.hourlyRate!!, 0.01)
         assertEquals(17.6, r.hoursOfWork!!, 0.01)
     }
+
+    // ---- Monthly bills. November 2026 = 30-day period, budget 30,000, rent 18,000.
+    private val nov = BudgetSettings(monthlyBudget = 30_000.0)
+    private val rent = Commitment("LANDLORD", "Rent", 18_000.0, CommitmentKind.BILL)
+    private fun rentOn(d: Int, amt: Double = 18_000.0) = SpendEvent(at(2026, 11, d), amt, "Landlord")
+    private fun flex(upTo: Int) = (2..upTo).map { SpendEvent(at(2026, 11, it, 10), 100.0 + 10 * it, "SHOP") }
+    private fun novReport(events: List<SpendEvent>, day: Int, c: List<Commitment> = listOf(rent), s: BudgetSettings = nov) =
+        Insights.report(events, s, at(2026, 11, day, 20), zone, c)
+
+    @Test fun noBillsMeansOldBehaviour() {
+        val events = flex(9) + rentOn(1)
+        val a = novReport(events, 10, emptyList())
+        val b = Insights.report(events, nov, at(2026, 11, 10, 20), zone)
+        assertEquals(b.dailyAllowance, a.dailyAllowance)
+        assertEquals(b.projected, a.projected)
+        assertEquals(30_000.0, a.flexibleBudget!!, 0.01)
+        assertEquals(1_000.0, a.evenShare!!, 0.01)
+        // SAVING commitments are ignored by the budget maths
+        val sip = Commitment("LANDLORD", "SIP", 5_000.0, CommitmentKind.SAVING)
+        assertEquals(b.dailyAllowance, novReport(events, 10, listOf(sip)).dailyAllowance)
+    }
+
+    @Test fun rentOnDay1AndDay30GiveSameNumbers() {
+        for (day in 2..29) {
+            val early = novReport(flex(day) + rentOn(1), day)
+            val late = novReport(flex(day), day)
+            assertEquals(late.dailyAllowance!!, early.dailyAllowance!!, 0.001)
+            assertEquals(late.leftToday!!, early.leftToday!!, 0.001)
+            assertEquals(late.tomorrowAllowance!!, early.tomorrowAllowance!!, 0.001)
+            assertEquals(late.pace!!.status, early.pace!!.status)
+            assertEquals(late.pace!!.aheadBy, early.pace!!.aheadBy, 0.001)
+            assertEquals(late.projected, early.projected)
+            assertEquals(18_000.0, early.billsSetAside, 0.01)
+            assertEquals(18_000.0, late.billsSetAside, 0.01)
+        }
+    }
+
+    @Test fun unpaidBillIsSetAsideAndPaidAmountWins() {
+        val unpaid = novReport(flex(5), 5)
+        assertEquals(false, unpaid.bills.single().isPaid)
+        assertEquals(18_000.0, unpaid.billsSetAside, 0.01)
+        assertEquals(12_000.0, unpaid.flexibleBudget!!, 0.01)
+        val paid = novReport(flex(5) + rentOn(3, 20_000.0), 5)
+        assertEquals(20_000.0, paid.bills.single().paid, 0.01)
+        assertEquals(10_000.0, paid.flexibleBudget!!, 0.01)
+        // a refund to the landlord counts against the bill
+        val refunded = novReport(flex(5) + rentOn(3, 20_000.0) + rentOn(4, -2_000.0), 5)
+        assertEquals(18_000.0, refunded.bills.single().paid, 0.01)
+        // totals still include the rent
+        assertEquals(flex(5).sumOf { it.amount } + 20_000.0, paid.spentPeriod, 0.01)
+    }
+
+    @Test fun billsLargerThanBudget() {
+        val big = Commitment("LANDLORD", "Rent", 40_000.0)
+        val r = novReport(flex(5), 5, listOf(big))
+        assertEquals(0.0, r.flexibleBudget!!, 0.0)
+        assertEquals(0.0, r.dailyAllowance!!, 0.0)
+        assertEquals(0.0, r.evenShare!!, 0.0)
+        assertEquals(PaceStatus.OVER, r.pace!!.status)
+    }
+
+    @Test fun projectionAddsBillsOnceToFlexibleProjection() {
+        val r = novReport(flex(3) + rentOn(1), 3)
+        val flexSpent = flex(3).sumOf { it.amount }
+        assertEquals(18_000.0 + flexSpent / 3 * 30, r.projected!!, 0.01)
+        assertNull(novReport(listOf(rentOn(1)) + flex(1), 2).projected)
+    }
+
+    @Test fun rentDayLeavesLeftTodayAndOverDaysAlone() {
+        val r = novReport(listOf(rentOn(1), SpendEvent(at(2026, 11, 1, 10), 200.0, "SHOP")), 1)
+        assertEquals(18_200.0, r.spentToday, 0.01)
+        assertEquals(200.0, r.flexibleSpentToday, 0.01)
+        assertEquals(12_000.0 / 30 - 200.0, r.leftToday!!, 0.01)
+        assertEquals(0, r.daysOverAllowance)
+        assertEquals(400.0, r.evenShare!!, 0.01)
+        // a flexible day above 400 does count
+        assertEquals(1, novReport(listOf(rentOn(1), SpendEvent(at(2026, 11, 1, 10), 450.0, "SHOP")), 1).daysOverAllowance)
+    }
+
+    @Test fun yesterdayAllowance() {
+        // No bills: (30,000 - 0) / 30 days on day 1, then on day 3 yesterday = day 2.
+        val plain = novReport(listOf(SpendEvent(at(2026, 11, 1), 600.0, "SHOP")), 3, emptyList())
+        assertEquals((30_000.0 - 600.0) / 29, plain.yesterdayAllowance!!, 0.01)
+        val withRent = novReport(listOf(rentOn(1), SpendEvent(at(2026, 11, 1), 600.0, "SHOP")), 3)
+        assertEquals((12_000.0 - 600.0) / 29, withRent.yesterdayAllowance!!, 0.01)
+        assertNull(Insights.report(emptyList(), BudgetSettings(), now, zone).yesterdayAllowance)
+        // Day 1: yesterday was the last day of October (31 days), rent paid there.
+        val oct = listOf(SpendEvent(at(2026, 10, 31), 18_000.0, "LANDLORD"), SpendEvent(at(2026, 10, 30), 1_000.0, "SHOP"))
+        val r = novReport(oct, 1)
+        assertEquals(30_000.0 - 18_000.0 - 1_000.0, r.yesterdayAllowance!!, 0.01)
+    }
+
+    @Test fun streakNotBrokenByBillDay() {
+        val d = LocalDate.of(2026, 11, 10)
+        fun pay(day: Int, amt: Double, payee: String) = dev.expenselogger.probe.ledger.Payment(
+            "cash:$day$payee", at(2026, 11, day), amt, payee, null,
+            dev.expenselogger.probe.ledger.PaymentSource.CASH, null, null, null, null,
+        )
+        val ps = (1..9).map { pay(it, 100.0, "SHOP") } + pay(3, 18_000.0, "Landlord")
+        val without = CategoryInsights.streaks(emptySet(), ps, nov, d, zone)
+        val with = CategoryInsights.streaks(emptySet(), ps, nov, d, zone, listOf(rent))
+        assertEquals(6, without.underLimitDays) // days 9..4 under, day 3 breaks it
+        assertEquals(9, with.underLimitDays)
+    }
 }
