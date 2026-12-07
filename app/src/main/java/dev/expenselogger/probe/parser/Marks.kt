@@ -10,8 +10,8 @@ enum class MarkReason {
     KEEP,
 }
 
-/** Why someone says a payment isn't spending (the three choices in the app). */
-enum class NotSpendingReason { NOT_PAYMENT, DUPLICATE, OWN_MONEY }
+/** Why someone says a payment isn't spending (the four choices in the app). */
+enum class NotSpendingReason { NOT_PAYMENT, DUPLICATE, OWN_MONEY, SAVING }
 
 object Fingerprint {
     private val space = Regex("""\s+""")

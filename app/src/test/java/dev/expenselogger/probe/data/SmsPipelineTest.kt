@@ -5,6 +5,7 @@ import dev.expenselogger.probe.parser.IgnoreReason
 import dev.expenselogger.probe.parser.MarkReason
 import dev.expenselogger.probe.parser.ParseResult
 import dev.expenselogger.probe.parser.ParserConfig
+import dev.expenselogger.probe.parser.TxnKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -73,5 +74,23 @@ class SmsPipelineTest {
         )
         assertTrue(r[1] is ParseResult.Transaction)
         assertTrue(r[2] is ParseResult.Transaction)
+    }
+
+    @Test fun markedSavingBecomesInvestmentAndCanBeUndone() {
+        val saved = SmsPipeline.process(listOf(sms(1, spend)), inputs().copy(savingIds = setOf(1L)))[0].result as ParseResult.Transaction
+        assertEquals(TxnKind.INVESTMENT, saved.kind)
+        assertTrue(saved.outflow)
+        val back = SmsPipeline.process(listOf(sms(1, spend)), inputs().copy(savingIds = setOf(1L), notSavingIds = setOf(1L)))[0].result as ParseResult.Transaction
+        assertEquals(TxnKind.DEBIT, back.kind)
+    }
+
+    @Test fun notSavingTurnsAnAutoDetectedInvestmentBackIntoSpending() {
+        val debit = SmsPipeline.process(listOf(sms(1, spend)), inputs())[0].result as ParseResult.Transaction
+        val auto = debit.copy(kind = TxnKind.INVESTMENT)
+        val out = SmsPipeline.applySaving(1, auto, emptySet(), setOf(1L)) as ParseResult.Transaction
+        assertEquals(TxnKind.DEBIT, out.kind)
+        val inflow = SmsPipeline.applySaving(1, auto.copy(outflow = false), emptySet(), setOf(1L)) as ParseResult.Transaction
+        assertEquals(TxnKind.CREDIT, inflow.kind)
+        assertEquals(TxnKind.INVESTMENT, (SmsPipeline.applySaving(2, auto, emptySet(), setOf(1L)) as ParseResult.Transaction).kind)
     }
 }
