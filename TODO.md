@@ -70,7 +70,7 @@ money", which hides it completely. There's no view of how much you save.
 **B1 (step 2): detection and marking**
 - New transaction kind for investments (incoming direction = withdrawal). Spending only reads
   debits and refunds, so it drops out of spending and pace automatically.
-- Balance check (`parser/Analysis.kt`) includes the new kind, or every SIP shows as a red gap.
+- Balance check: no change needed (it follows each message's direction, whatever the kind).
 - Message log label "Invested · not counted".
 - Overrides: per message in the marks table; "always for this payee" in a payee list.
 - Tests with real formats (NACH/ACH to ICCL/BSE, UPI to Groww/Zerodha, RD instalment, PPF) and

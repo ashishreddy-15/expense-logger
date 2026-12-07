@@ -109,9 +109,9 @@ fun PaymentDetails(
 }
 
 /**
- * "Why isn't this spending?" Three plain choices; the button at the bottom confirms.
+ * "Why isn't this spending?" Four plain choices; the button at the bottom confirms.
  * The "always" switch means: ignore messages shaped like this one (not a payment), or
- * treat every payment to this payee as your own money (own transfer).
+ * treat every payment to this payee as your own money (own transfer) or as saving.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,6 +140,7 @@ fun NotSpendingContent(
     var reason by rememberSaveable { mutableStateOf(initial) }
     var likeThis by rememberSaveable { mutableStateOf(true) }
     var alwaysPayee by rememberSaveable { mutableStateOf(payee != null) }
+    var alwaysSaving by rememberSaveable { mutableStateOf(payee != null) }
     Column(
         Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Gutter).padding(bottom = 16.dp).navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -163,6 +164,12 @@ fun NotSpendingContent(
         ) {
             if (payee != null) SwitchLine("Always for ${payeeTitle(payee)}", alwaysPayee) { alwaysPayee = it }
         }
+        Option(
+            "Saving or investing", "SIP, mutual fund, stocks, FD/RD, PPF, NPS",
+            reason == NotSpendingReason.SAVING, { reason = NotSpendingReason.SAVING },
+        ) {
+            if (payee != null) SwitchLine("Always for ${payeeTitle(payee)}", alwaysSaving) { alwaysSaving = it }
+        }
         if (message != null) {
             SectionTitle("The SMS")
             MessagePreview(message)
@@ -172,6 +179,7 @@ fun NotSpendingContent(
             val always = when (reason) {
                 NotSpendingReason.NOT_PAYMENT -> likeThis
                 NotSpendingReason.OWN_MONEY -> alwaysPayee
+                NotSpendingReason.SAVING -> alwaysSaving
                 NotSpendingReason.DUPLICATE -> false
             }
             onPick(reason, always)

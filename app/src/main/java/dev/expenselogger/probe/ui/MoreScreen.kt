@@ -72,7 +72,7 @@ fun MoreScreen(
         MorePage.NOT_COUNTED -> NotCountedPage(s, vm, pad, back, onOpenLog = { page = MorePage.SMS_LOG })
         MorePage.SCAN -> ScanPage(s, pad, back, onSetDays = vm::setDays, onScan = vm::scan)
         MorePage.PERMISSIONS -> PermissionsPage(s, pad, back, perms)
-        MorePage.SMS_LOG -> SmsLogPage(s, pad, back, onExport = vm::export, onMarkOwn = vm::markOwnTransfer, onUnmarkOwn = vm::unmarkOwnTransfer)
+        MorePage.SMS_LOG -> SmsLogPage(s, pad, back, onExport = vm::export, onMarkOwn = vm::markOwnTransfer, onUnmarkOwn = vm::unmarkOwnTransfer, onCountAsSpending = vm::countAsSpending)
         MorePage.SENDERS -> SendersPage(s, pad, back, onToggle = vm::toggleHeader)
         MorePage.NOTIF_LOG -> NotificationLogPage(
             s, pad, back, onRefresh = vm::loadNotifications, onClear = vm::clearNotifications,

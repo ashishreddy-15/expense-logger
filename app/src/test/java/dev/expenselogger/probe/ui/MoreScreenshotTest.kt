@@ -22,6 +22,7 @@ import dev.expenselogger.probe.data.IgnorePattern
 import dev.expenselogger.probe.parser.Fingerprint
 import dev.expenselogger.probe.parser.IgnoreReason
 import dev.expenselogger.probe.parser.ParseResult
+import dev.expenselogger.probe.parser.TxnKind
 import dev.expenselogger.probe.ui.more.NotificationsPage
 import dev.expenselogger.probe.ui.more.ScanPage
 import org.junit.Test
@@ -122,8 +123,13 @@ class MoreScreenshotTest {
         val now = System.currentTimeMillis()
         fun row(id: Long, body: String, r: IgnoreReason, ago: Long) =
             SmsRow(RawSms(id, "JD-HDFCBK-S", body, now - ago, -1), -1, Senders.classify("JD-HDFCBK-S"), ParseResult.Ignored(r))
+        val sipBody = "Rs.5000.00 debited from A/c XX1234 on 03-12-26 to VPA groww@icici (UPI Ref No 434500000777). Avl Bal Rs.10,000.00 -HDFC Bank"
+        val sip = TransactionParser.parseSms("VM-HDFCBK-S", sipBody, dev.expenselogger.probe.parser.ParserConfig()) as ParseResult.Transaction
+        val saved = SmsRow(RawSms(3, "VM-HDFCBK-S", sipBody, now - 2 * 86_400_000L, -1), -1, Senders.classify("VM-HDFCBK-S"), sip.copy(kind = TxnKind.INVESTMENT))
         val st = state.copy(
+            savingPayees = listOf("groww"),
             rows = listOf(
+                saved,
                 row(1, autopay, IgnoreReason.YOU_MARKED_NOT_PAYMENT, 3_600_000),
                 row(2, chai, IgnoreReason.DUPLICATE, 86_400_000),
             ),

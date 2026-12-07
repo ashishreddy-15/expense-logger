@@ -388,4 +388,96 @@ class TransactionParserTest {
         assertEquals(37.91, t.amount, 0.001)
         assertEquals(null, t.counterparty)
     }
+
+    // ---------- Savings & investments ----------
+
+    private fun content(body: String, savingPayees: Set<String> = emptySet(), myAccounts: Set<String> = emptySet()) =
+        TransactionParser.parseContent(body, myAccounts, emptySet(), savingPayees)
+
+    private fun kindOf(body: String, savingPayees: Set<String> = emptySet()): TxnKind {
+        val r = content(body, savingPayees)
+        assertTrue("Expected a transaction but got $r for: $body", r is ParseResult.Transaction)
+        return (r as ParseResult.Transaction).kind
+    }
+
+    @Test fun nachToIcclIsInvestment() {
+        val t = txn("HDFCBK", "Rs.5000.00 debited from A/c XX1234 on 05-12-26 towards ACH D- ICCL MF SIP Ref 1234567")
+        assertEquals(TxnKind.INVESTMENT, t.kind)
+        assertTrue(t.outflow)
+    }
+
+    @Test fun nachToBseIsInvestment() {
+        assertEquals(
+            TxnKind.INVESTMENT,
+            kindOf("Your A/c XX1234 is debited for INR 2,000.00 on 05/12/26 by NACH-DR BSE LIMITED. Avl Bal INR 40,000"),
+        )
+    }
+
+    @Test fun upiToGrowwIsInvestment() {
+        assertEquals(
+            TxnKind.INVESTMENT,
+            kindOf("Sent Rs.1000.00 From HDFC Bank A/C *1234 To NEXTBILLION TECHNOLOGY PRIVATE LIMITED On 05/12/26 Ref 634812094411"),
+        )
+    }
+
+    @Test fun upiToZerodhaIsInvestment() {
+        assertEquals(
+            TxnKind.INVESTMENT,
+            kindOf("Rs 10000 debited from a/c XX1234 on 05-12-26 to VPA zerodhabroking@hdfcbank (UPI Ref 123456). "),
+        )
+    }
+
+    @Test fun rdAndPpfAreInvestments() {
+        assertEquals(TxnKind.INVESTMENT, kindOf("Rs.3000 debited from your A/c XX1234 towards RD instalment for A/c XX9876 on 05-12-26"))
+        assertEquals(TxnKind.INVESTMENT, kindOf("INR 5,000.00 debited from A/c XX1234 on 05-DEC-26 for PPF A/c XX4321 contribution"))
+    }
+
+    @Test fun otherSavingKeywordsAreInvestments() {
+        assertEquals(TxnKind.INVESTMENT, kindOf("Rs.1500 debited from A/c XX1234 on 05-12-26 NPS Trust contribution PRAN 1100"))
+        assertEquals(TxnKind.INVESTMENT, kindOf("Rs.2000 debited from A/c XX1234 on 05-12-26 towards Sukanya Samriddhi A/c"))
+        assertEquals(TxnKind.INVESTMENT, kindOf("Rs.50000 debited from A/c XX1234 on 05-12-26 for Fixed Deposit opened"))
+        assertEquals(TxnKind.INVESTMENT, kindOf("Rs.5000 debited from A/c XX1234 on 05-12-26 to PARAG PARIKH FINANCIAL ADVISORY"))
+        assertEquals(TxnKind.INVESTMENT, kindOf("Rs.5000 debited from A/c XX1234 on 05-12-26 NACH-DR HDFC MUTUAL FUND"))
+    }
+
+    @Test fun savingPayeeFromSettingsIsInvestment() {
+        val body = "Sent Rs.500.00 From HDFC Bank A/C *1234 To ASHA RAO On 05/12/26 Ref 634812094411"
+        assertEquals(TxnKind.DEBIT, kindOf(body))
+        assertEquals(TxnKind.INVESTMENT, kindOf(body, setOf("asha rao")))
+    }
+
+    @Test fun redemptionCreditIsInvestmentInflow() {
+        val r = content("Rs.25,000.00 credited to A/c XX1234 on 05-12-26 by NEFT from ICICI PRUDENTIAL MUTUAL FUND")
+        r as ParseResult.Transaction
+        assertEquals(TxnKind.INVESTMENT, r.kind)
+        assertTrue(!r.outflow)
+    }
+
+    @Test fun nachLoansInsuranceAndShopsStayDebit() {
+        assertEquals(TxnKind.DEBIT, kindOf("Rs 12,500 debited from A/c XX1234 on 05-12-26 towards ACH D- BAJAJ FINANCE LTD EMI"))
+        assertEquals(TxnKind.DEBIT, kindOf("INR 2,100 debited from A/c XX1234 on 05-12-26 by NACH LIC OF INDIA premium"))
+        assertEquals(TxnKind.DEBIT, kindOf("Sent Rs.250.00 From HDFC Bank A/C *1234 To SWIGGY On 05/12/26 Ref 634812094412"))
+        assertEquals(TxnKind.DEBIT, kindOf("Rs.500 spent on HDFC Bank Card x9012 at SIPPY STORES on 05-12-26"))
+        assertEquals(TxnKind.DEBIT, kindOf("Rs.800 spent on HDFC Bank Card x9012 at CAMSTORE on 05-12-26"))
+    }
+
+    @Test fun unitsAllottedIsIgnored() {
+        val r = content("Dear Investor, 45.123 units allotted in SBI Bluechip Fund-Reg-G at NAV 85.12 for Rs.5000 SIP on 05-Dec-2026")
+        assertEquals(IgnoreReason.INVESTMENT_CONFIRMATION, (r as ParseResult.Ignored).reason)
+    }
+
+    @Test fun ownTransferMentioningRdStaysSelfTransfer() {
+        val r = content(
+            "Rs.3000 debited from A/c XX1234 on 05-12-26 and credited to A/c XX9876 RD instalment",
+            myAccounts = setOf("1234", "9876"),
+        )
+        assertEquals(TxnKind.SELF_TRANSFER, (r as ParseResult.Transaction).kind)
+    }
+
+    @Test fun namesLikeBrokerOrNpsWordsStaySpending() {
+        for (payee in listOf("DHAN SINGH", "PRAN FOODS")) {
+            val body = "Sent Rs.250.00 From HDFC Bank A/C *1234 To $payee On 05/12/26 Ref 634812094411"
+            assertEquals(payee, TxnKind.DEBIT, txn("AX-HDFCBK-S", body).kind)
+        }
+    }
 }

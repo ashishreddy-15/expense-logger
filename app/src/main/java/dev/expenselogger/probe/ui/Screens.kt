@@ -93,6 +93,7 @@ fun SmsLogPage(
     onExport: () -> Unit,
     onMarkOwn: (SmsRow) -> Unit,
     onUnmarkOwn: (SmsRow) -> Unit,
+    onCountAsSpending: (SmsRow) -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf(SmsFilter.TXNS) }
     var showReasons by rememberSaveable { mutableStateOf(false) }
@@ -160,6 +161,7 @@ fun SmsLogPage(
             val t = r.result as? ParseResult.Transaction
             val action = when (t?.kind) {
                 TxnKind.SELF_TRANSFER -> "Not an own transfer" to { onUnmarkOwn(r) }
+                TxnKind.INVESTMENT -> "Not an investment" to { onCountAsSpending(r) }
                 TxnKind.DEBIT, TxnKind.CREDIT ->
                     (if (t.counterparty != null) "Own transfer (always for \"${t.counterparty}\")" else "Own transfer") to { onMarkOwn(r) }
                 else -> null
@@ -202,6 +204,7 @@ private fun MessageRow(
                     TxnKind.REFUND -> "Refund" to true
                     TxnKind.CARD_BILL_PAYMENT -> "Card bill · not counted" to false
                     TxnKind.SELF_TRANSFER -> "Own transfer · not counted" to false
+                    TxnKind.INVESTMENT -> (if (result.outflow) "Invested · not counted" else "Investment withdrawn · not counted") to false
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Figure(

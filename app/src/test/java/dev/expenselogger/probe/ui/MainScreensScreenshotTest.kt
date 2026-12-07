@@ -77,6 +77,9 @@ class MainScreensScreenshotTest {
     @Test fun notSpendingOwnDark() = shot("main-not-spending-own-dark", dark = true) {
         NotSpendingContent("ASHA RAO", null, onPick = { _, _ -> }, initial = dev.expenselogger.probe.parser.NotSpendingReason.OWN_MONEY)
     }
+    @Test fun notSpendingSavingLight() = shot("main-not-spending-saving-light") {
+        NotSpendingContent("GROWW", null, onPick = { _, _ -> }, initial = dev.expenselogger.probe.parser.NotSpendingReason.SAVING)
+    }
     @Test fun regretToggle() = shot("main-regret-toggle-light") {
         androidx.compose.foundation.layout.Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
             RegretToggle(false) {}
