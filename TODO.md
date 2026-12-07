@@ -1,6 +1,6 @@
 # TODO
 
-Plan reviewed 2026-12-07. All five steps done (2026-12-07). Next: try it on real SMS and tune detection. Order of work:
+Plan reviewed 2026-12-07. Steps 1–5 done (2026-12-07). Next: **D. Make it simple** (below), then try it on real SMS and tune detection. Order of work for steps 1–5:
 
 | # | Step | Why at this point |
 |---|---|---|
@@ -137,3 +137,82 @@ collapse at month end.
 
 **Edge case to decide later:** a bill paid a few days before the budget month starts (counts
 for the previous month, so the new month still sets it aside).
+
+---
+
+## D. Make it simple for someone who isn't into finance
+
+**Problem.** The screens are tidy, but the words are ours, not the user's. To read Today and
+Month you have to learn about 20 ideas: limit, left, daily share, even pace, "the tick", streak,
+day-to-day, set aside, bills, forecast, vs last mo, invested, SIP, uncategorised, own transfers,
+ignored, bank senders, scan period, message log. Settings mixes everyday choices with
+troubleshooting. Nothing explains a number when you wonder about it, and a new user lands on
+Today with an "Allow SMS access" button and no idea what the app will do.
+
+**Decisions**
+- **Plain words first, tutorial second.** Most people skip tutorials; a screen that needs one
+  is the real bug. So the main fix is wording; the tutorial is short and comes back only when
+  asked.
+- **The test:** a non-finance person (a family member) answers each screen's question in five
+  seconds without help: Today "How much more can I spend today?", Month "Am I OK this month?",
+  Monthly bills "What's coming up?". Run it on the mockups before building.
+- **Keep "Regret" and "Next"** (decided 2026-12-03: no value judgment on payments).
+- **Explain on tap, not with more text on screen.** Every number and tile opens a two-line
+  "What's this?" sheet with a worked example from your own numbers.
+
+**D1. Words** (mock up Today and Month first)
+
+| Now | Becomes |
+|---|---|
+| LEFT TODAY · LIMIT ₹3,789 / ₹747 left | TODAY · ₹747 more you can spend (of ₹3,789) |
+| Edit (next to the limit) | Change budget |
+| ₹3,833 TOMORROW | ₹3,833 tomorrow's limit |
+| 5d STREAK | 5 days within limit |
+| 2 over daily share; dotted line | 2 days over limit; dotted line labelled "daily limit" |
+| Day-to-day is ₹1,298 past even pace (the tick) | ₹1,298 more than planned by today (tick labelled "today") |
+| ₹47,873 BY 31 DEC | ₹47,873 by month end at this rate |
+| +17% VS LAST MO | 17% more than last month |
+| LEFT (month tile) | Left this month |
+| Bills / Day-to-day | Fixed bills / Everyday spending |
+| set aside | kept for bills |
+| Invested / SIP pill | Saved & invested / Investment |
+| Uncategorised · 4 to sort | No category · 4 to pick |
+| Not spending… | Not a spend? (Moved to my own account / Savings or investment / Ignore) |
+| Own transfers & ignored | Not counted as spending |
+| Scan period | How far back to look |
+| 7 h of work | about 7 hours of your pay |
+
+- Same words in notifications, sheets and the README.
+- A guard test fails the build if a banned word appears in user-facing text ("pace", "share",
+  "flexible", "commitment", "scan", "tick" alone, "Day-to-day").
+
+**D2. "What's this?"**
+- Tapping a number or tile opens a small sheet: what it means, how it was worked out from your
+  numbers ("₹45,000 budget − ₹15,999 bills = ₹29,001 for everyday, ÷ 31 days = ₹935 a day"),
+  and one action where it helps (Change budget, See bills).
+- Tiles get a subtle tappable cue (indigo value or chevron), per the affordance rule.
+
+**D3. Settings in two layers**
+- Main list, by task: **Budget & bills** (budget, monthly bills, categories), **Alerts**,
+  **Not counted as spending**, **How far back to look** (both kept on the first page, as agreed).
+- **Advanced** (one row at the bottom): accounts & cards, bank senders, SIMs, message log,
+  notification log, permissions, export.
+
+**D4. First run and tips**
+- **Setup, three cards before the first scan:** (1) "Reads your bank SMS on this phone. Nothing
+  leaves it." (2) "What can you spend in a month, apart from savings?" with an amount field and
+  "Not sure? Skip"; we turn it into a daily limit. (3) Allow SMS access. Then Today.
+- **One-time tips** on real data, the first time each thing appears, one per screen visit,
+  dismissed for good: first payment to review, first day over limit, first bill suggestion,
+  first investment found, first own transfer found.
+- **Settings › How it works:** the same ideas as 5 short cards (daily limit, review & regret,
+  bills, savings, what's not counted), replayable at any time.
+
+**Order:** D1 (mockups → approve → build) → D2 → D3 → D4. D1 alone removes most of the confusion.
+
+**Done when**
+- The five-second test passes on Today, Month and Monthly bills with someone who hasn't seen
+  the app.
+- No banned word in any screen, sheet or notification (guard test).
+- Every number on Today and Month explains itself on tap.
+- A fresh install reaches a working Today in three taps plus typing the budget.
