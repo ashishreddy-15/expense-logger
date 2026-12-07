@@ -48,8 +48,21 @@ object LedgerRepository {
     fun investments(rows: List<SmsRow>): List<Investment> = rows.mapNotNull { r ->
         val t = r.result as? ParseResult.Transaction ?: return@mapNotNull null
         if (t.kind != TxnKind.INVESTMENT) null
-        else Investment(r.sms.id, r.sms.timeMillis, t.amount, t.counterparty, t.account, t.outflow)
+        else Investment(r.sms.id, r.sms.timeMillis, t.amount, t.counterparty ?: savingsLabel(r.sms.body), t.account, t.outflow)
     }
+
+    private val savingsWords = listOf(
+        Regex("""\bPPF\b""", RegexOption.IGNORE_CASE) to "PPF",
+        Regex("""\bNPS\b""", RegexOption.IGNORE_CASE) to "NPS",
+        Regex("""\bsukanya\b|\bSSY\b""", RegexOption.IGNORE_CASE) to "Sukanya Samriddhi",
+        Regex("""\bRD\b|recurring deposit""", RegexOption.IGNORE_CASE) to "Recurring deposit",
+        Regex("""\bFD\b|fixed deposit|term deposit""", RegexOption.IGNORE_CASE) to "Fixed deposit",
+        Regex("""\bSIP\b""", RegexOption.IGNORE_CASE) to "SIP",
+        Regex("""mutual fund|\bMF\b""", RegexOption.IGNORE_CASE) to "Mutual fund",
+    )
+
+    /** When the bank names no payee ("for PPF A/c XX4321"), say what kind of saving it was. */
+    fun savingsLabel(body: String): String? = savingsWords.firstOrNull { it.first.containsMatchIn(body) }?.second
 
     /** Build from an already-read inbox (the ViewModel caches it). */
     fun build(context: Context, raw: List<RawSms>, nowMillis: Long = System.currentTimeMillis()): Snapshot {

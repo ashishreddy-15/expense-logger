@@ -111,15 +111,17 @@ fun InvestedContent(monthName: String, list: List<Investment>, income: Double?, 
             if (takenOut.isNotEmpty()) {
                 AppCard(padding = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Taken out this month", style = MaterialTheme.typography.bodyMedium, color = C.ink2, maxLines = 1)
-                        Spacer(Modifier.width(12.dp))
-                        val who = payeeTitle(takenOut.first().payee)
+                        Text("Taken out this month", style = MaterialTheme.typography.bodyMedium, color = C.ink2, maxLines = 1, modifier = Modifier.weight(1f))
                         Text(
-                            money(takenOut.sumOf { it.amount }) + " · " + who,
-                            style = MaterialTheme.typography.bodyMedium.merge(Tnum), fontWeight = FontWeight.SemiBold, color = C.ink,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f),
+                            money(takenOut.sumOf { it.amount }),
+                            style = MaterialTheme.typography.bodyMedium.merge(Tnum), fontWeight = FontWeight.SemiBold, color = C.ink, maxLines = 1,
                         )
                     }
+                    // Who it came from, on its own line so a long fund name isn't cut short.
+                    Text(
+                        takenOut.map { payeeTitle(it.payee) }.distinct().joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall, color = C.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             Text("Something here isn't saving? Tap it, then Count as spending.", style = MaterialTheme.typography.bodySmall, color = C.ink3)

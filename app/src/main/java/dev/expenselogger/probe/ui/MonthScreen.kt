@@ -194,9 +194,13 @@ private fun PaceCard(r: Report, s: UiState, onInvested: () -> Unit) {
     AppCard {
         SectionTitle(periodName(r), extra = "Day $dayNo of ${p.days}")
         Row(verticalAlignment = Alignment.Bottom) {
-            HeroNumber(money(r.spentPeriod), C.ink, Modifier.alignByBaseline(), maxSize = 40.sp)
-            Text("  spent", style = MaterialTheme.typography.bodyLarge, color = C.ink2, modifier = Modifier.alignByBaseline().weight(1f))
-            if (budget != null) Text("of ${money(budget)}", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, modifier = Modifier.alignByBaseline())
+            // The number shrinks before "spent" or "of ₹X" are squeezed (they never wrap mid-word).
+            Row(Modifier.weight(1f).alignByBaseline(), verticalAlignment = Alignment.Bottom) {
+                HeroNumber(money(r.spentPeriod), C.ink, Modifier.alignByBaseline().weight(1f, fill = false), maxSize = 40.sp, minSize = 20.sp)
+                Text("  spent", style = MaterialTheme.typography.bodyLarge, color = C.ink2, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
+            }
+            Spacer(Modifier.width(8.dp))
+            if (budget != null) Text("of ${money(budget)}", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
         }
         if (budget != null && level != null && pace != null) {
             Column {

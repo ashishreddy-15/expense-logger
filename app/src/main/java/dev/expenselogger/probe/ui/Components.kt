@@ -288,10 +288,17 @@ fun StatTiles(stats: List<Stat>, modifier: Modifier = Modifier) {
                     Modifier.weight(1f).then(if (s.onClick != null) Modifier.clickable(onClick = s.onClick) else Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(s.value, style = (if (stats.size > 3) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).merge(Tnum), color = s.color ?: C.ink, maxLines = 1)
-                    Text(
-                        s.label.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp, color = C.ink3, maxLines = 1,
+                    // Shrink to fit instead of cutting digits off (narrow phones, large font settings).
+                    val valueStyle = (if (stats.size > 3) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).merge(Tnum)
+                    BasicText(
+                        s.value, style = valueStyle.copy(color = s.color ?: C.ink), maxLines = 1, softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = valueStyle.fontSize, stepSize = 1.sp),
+                    )
+                    val labelStyle = MaterialTheme.typography.labelSmall
+                    BasicText(
+                        s.label.uppercase(), maxLines = 1, softWrap = false,
+                        style = labelStyle.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = C.ink3),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = labelStyle.fontSize, stepSize = 0.5.sp),
                     )
                 }
             }
@@ -665,7 +672,7 @@ fun PaymentSheet(
 
 /** The big number. Shrinks to fit the width (narrow screens, large font settings) instead of wrapping. */
 @Composable
-fun HeroNumber(text: String, color: Color, modifier: Modifier = Modifier, maxSize: TextUnit = 56.sp) {
+fun HeroNumber(text: String, color: Color, modifier: Modifier = Modifier, maxSize: TextUnit = 56.sp, minSize: TextUnit = 28.sp) {
     val base = MaterialTheme.typography.displayLarge.merge(Tnum)
     BasicText(
         text,
@@ -673,7 +680,7 @@ fun HeroNumber(text: String, color: Color, modifier: Modifier = Modifier, maxSiz
         style = base.copy(color = color, fontSize = maxSize, lineHeight = maxSize * 1.08f, letterSpacing = (-0.03).em),
         maxLines = 1,
         softWrap = false,
-        autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = maxSize, stepSize = 2.sp),
+        autoSize = TextAutoSize.StepBased(minFontSize = minSize, maxFontSize = maxSize, stepSize = 2.sp),
     )
 }
 
