@@ -36,6 +36,27 @@ data class Period(val start: LocalDate, val endExclusive: LocalDate) {
 
 enum class PaceStatus { ON_TRACK, WATCH, OVER }
 
+/** Bill: set aside from the budget up front. Saving: outside the budget (see TODO.md, B and C). */
+enum class CommitmentKind { BILL, SAVING }
+
+/**
+ * A monthly commitment: a payee you pay every month (rent, Wi-Fi, a SIP) and how much you
+ * expect. [payeeKey] is [Insights.normalizePayee] of the payee as banks print it.
+ */
+data class Commitment(
+    val payeeKey: String,
+    val name: String,
+    val expected: Double,
+    val kind: CommitmentKind = CommitmentKind.BILL,
+)
+
+/** A bill this budget month: what was paid to it so far (0 = not paid yet). */
+data class BillStatus(val commitment: Commitment, val paid: Double) {
+    val isPaid: Boolean get() = paid > 0
+    /** What the budget keeps for it: the amount paid, or the expected amount until it's paid. */
+    val setAside: Double get() = if (isPaid) paid else commitment.expected
+}
+
 data class Pace(
     /** What you'd have spent by end of today if spending evenly. */
     val expectedByToday: Double,
@@ -97,6 +118,24 @@ data class Report(
     /** Hours of work this period's spending equals (null without income). */
     val hoursOfWork: Double?,
     val hourlyRate: Double?,
+    // ---- Monthly bills (TODO.md C). spentToday/spentPeriod/daily stay TOTALS (bills included).
+    // dailyAllowance, leftToday, tomorrowAllowance, pace, projected (= bills + flexible
+    // projection) and daysOverAllowance are worked out on the FLEXIBLE part only.
+    /** Every BILL commitment for this period, paid or not. */
+    val bills: List<BillStatus> = emptyList(),
+    /** Sum of [BillStatus.setAside]. */
+    val billsSetAside: Double = 0.0,
+    /** Budget minus [billsSetAside], at least 0. Null without budget. */
+    val flexibleBudget: Double? = null,
+    /** Spending today / this period that isn't a bill payment. */
+    val flexibleSpentToday: Double = 0.0,
+    val flexibleSpentPeriod: Double = 0.0,
+    /** Flexible net spend per day (same range as [daily]). */
+    val dailyFlexible: Map<LocalDate, Double> = emptyMap(),
+    /** Even daily share of the flexible budget (the dashed line, streaks). Null without budget. */
+    val evenShare: Double? = null,
+    /** Yesterday's daily limit, worked out the same way as today's. Null without budget. */
+    val yesterdayAllowance: Double? = null,
 )
 
 object Insights {
@@ -112,6 +151,8 @@ object Insights {
         settings: BudgetSettings,
         nowMillis: Long,
         zone: ZoneId = ZoneId.systemDefault(),
+        /** Monthly commitments; only BILL ones affect the budget. A spend is a bill payment when its payee matches. */
+        commitments: List<Commitment> = emptyList(),
     ): Report {
         fun dateOf(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
 
