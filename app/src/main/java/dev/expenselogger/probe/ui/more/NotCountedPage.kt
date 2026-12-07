@@ -65,7 +65,7 @@ fun NotCountedPage(s: UiState, vm: ProbeViewModel, pad: PaddingValues, onBack: (
     val messages = notCounted(s)
     val saved = savings(s)
     SettingsPage(
-        "Own transfers & ignored", pad, onBack,
+        "Not counted as spending", pad, onBack,
         intro = "Money moving between your own accounts, and messages you said aren't spending, never count.",
         bottomBar = { SaveBar(payees.trim() != s.selfPayees) { vm.setSelfPayees(payees) } },
     ) {
@@ -77,7 +77,7 @@ fun NotCountedPage(s: UiState, vm: ProbeViewModel, pad: PaddingValues, onBack: (
                     hint = "Payments to these are own transfers", singleLine = false,
                 )
             }
-            Hint("Tip: tap a payment and choose Not spending → Moving my own money")
+            Hint("Tip: tap a payment and choose Not a spend? → Moving my own money")
         }
         item { Spacer(Modifier.height(12.dp)) }
         item {

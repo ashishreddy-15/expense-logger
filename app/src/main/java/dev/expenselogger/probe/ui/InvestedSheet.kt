@@ -73,10 +73,10 @@ fun InvestedContent(monthName: String, list: List<Investment>, income: Double?, 
 
     Column(Modifier.padding(horizontal = Dimens.Gutter).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (group == null) {
-            SheetTitle("Invested in $monthName")
+            SheetTitle("Saved & invested in $monthName")
             Row(verticalAlignment = Alignment.Bottom) {
-                HeroNumber(money(total), C.ink, Modifier.alignByBaseline(), maxSize = 40.sp)
-                Text("  put in", style = MaterialTheme.typography.bodyLarge, color = C.ink2, modifier = Modifier.alignByBaseline())
+                HeroNumber(money(total), C.ink, Modifier.alignByBaseline(), maxSize = 38.sp, minSize = 22.sp)
+                Text("  put in", style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.alignByBaseline())
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (income != null && income > 0 && total > 0) StatusPill("${(total / income * 100).roundToInt()}% of take-home ${money(income)}", Tone.GOOD, dot = false)
@@ -126,7 +126,7 @@ fun InvestedContent(monthName: String, list: List<Investment>, income: Double?, 
             }
             Text("Something here isn't saving? Tap it, then Count as spending.", style = MaterialTheme.typography.bodySmall, color = C.ink3)
         } else {
-            LinkButton("Invested", icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft, onClick = { open = null })
+            LinkButton("Saved & invested", icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft, onClick = { open = null })
             Row(verticalAlignment = Alignment.Bottom) {
                 SheetTitle(payeeTitle(group.second.first().payee), Modifier.weight(1f))
                 Text(money(group.third), style = MaterialTheme.typography.titleMedium.merge(Tnum), color = C.ink)

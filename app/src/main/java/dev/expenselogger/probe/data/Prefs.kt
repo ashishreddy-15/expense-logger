@@ -120,6 +120,14 @@ class Prefs(context: Context) {
             putBoolean("r_morning", v.morningBrief); putInt("r_morning_at", v.morningBriefAt)
             putBoolean("r_weekly", v.weeklyRecap)
         }
+
+    var onboarded: Boolean
+        get() = sp.getBoolean("onboarded", false)
+        set(v) = sp.edit { putBoolean("onboarded", v) }
+
+    var dismissedTips: Set<String>
+        get() = sp.getStringSet("dismissed_tips", emptySet())!!
+        set(v) = sp.edit { putStringSet("dismissed_tips", v) }
 }
 
 data class ReminderSettings(

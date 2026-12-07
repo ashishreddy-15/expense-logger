@@ -115,4 +115,39 @@ class MainScreensScreenshotTest {
         val all = reviewQueue(s.payments, today).map { it.id }.toSet()
         shot("main-review-done-light") { ReviewContent(s, pad, ReviewActions(), initialHandled = all) }
     }
+
+    @Test fun explainTodayDark() = shot("explain-today-dark", dark = true) {
+        val ex = Explain.todayLimit(SampleData.state().report!!)!!
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(C.surface).padding(top = 16.dp)) {
+            ExplainContent(ex) {}
+        }
+    }
+
+    @Test fun explainMonthLight() = shot("explain-month-light") {
+        val ex = Explain.monthPace(SampleData.state().report!!)!!
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(C.surface).padding(top = 16.dp)) {
+            ExplainContent(ex) {}
+        }
+    }
+
+    @Test fun onboardingStep1Dark() = shot("onboarding-step1-dark", dark = true) {
+        OnboardingScreen(onSetBudget = {}, onAllowSms = {}, onFinish = {}, initialStep = 0)
+    }
+    @Test fun onboardingStep2Light() = shot("onboarding-step2-light") {
+        OnboardingScreen(onSetBudget = {}, onAllowSms = {}, onFinish = {}, initialStep = 1)
+    }
+    @Test fun onboardingStep3Dark() = shot("onboarding-step3-dark", dark = true) {
+        OnboardingScreen(onSetBudget = {}, onAllowSms = {}, onFinish = {}, initialStep = 2)
+    }
+
+    @Test fun todayWithSuggestionsTipDark() = shot("today-tip-suggestions-dark", dark = true) {
+        val base = SampleData.state()
+        val sug = listOf(
+            dev.expenselogger.probe.insights.Suggestion("ACT FIBERNET", "ACT FIBERNET", 999.0, dev.expenselogger.probe.insights.CommitmentKind.BILL, 3, 18),
+            dev.expenselogger.probe.insights.Suggestion("GROWW", "GROWW", 5_000.0, dev.expenselogger.probe.insights.CommitmentKind.SAVING, 4, 5),
+        )
+        Tabbed(Tab.TODAY) {
+            TodayContent(base.copy(suggestions = sug, dismissedTips = emptySet()), pad, TodayActions())
+        }
+    }
 }

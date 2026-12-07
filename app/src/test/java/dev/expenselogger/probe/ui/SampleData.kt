@@ -117,6 +117,7 @@ object SampleData {
             hasSms = true, hasPhone = true, budget = settings,
             report = report, payments = payments, categories = cats,
             categoryReport = catReport, streaks = streaks, rows = rows, commitments = listOf(rent),
+            onboarded = true, dismissedTips = TipId.ALL,
         )
     }
 }

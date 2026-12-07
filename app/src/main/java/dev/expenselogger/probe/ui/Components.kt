@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -183,11 +184,11 @@ fun SectionTitle(
     Row(modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.1.sp, color = C.ink2, maxLines = 1,
+            letterSpacing = 0.8.sp, color = C.ink2, maxLines = 1,
         )
         if (extra != null) {
             Text(
-                "  " + extra.uppercase(), style = MaterialTheme.typography.labelSmall, letterSpacing = 0.6.sp, color = C.ink3,
+                "  " + extra.uppercase(), style = MaterialTheme.typography.labelSmall, letterSpacing = 0.4.sp, color = C.ink3,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
         } else Spacer(Modifier.weight(1f))
@@ -284,20 +285,25 @@ fun StatTiles(stats: List<Stat>, modifier: Modifier = Modifier) {
             stats.forEachIndexed { i, s ->
                 if (i > 0) Box(Modifier.width(1.dp).height(36.dp).background(C.line))
                 Column(
-                    Modifier.weight(1f).then(if (s.onClick != null) Modifier.clickable(onClick = s.onClick) else Modifier),
+                    Modifier.weight(1f)
+                        .then(if (s.onClick != null) Modifier.clickable(onClick = s.onClick) else Modifier)
+                        .padding(horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Shrink to fit instead of cutting digits off (narrow phones, large font settings).
                     val valueStyle = (if (stats.size > 3) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).merge(Tnum)
                     BasicText(
                         s.value, style = valueStyle.copy(color = s.color ?: C.ink), maxLines = 1, softWrap = false,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = valueStyle.fontSize, stepSize = 1.sp),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = valueStyle.fontSize, stepSize = 0.5.sp),
                     )
-                    val labelStyle = MaterialTheme.typography.labelSmall
-                    BasicText(
-                        s.label.uppercase(), maxLines = 1, softWrap = false,
-                        style = labelStyle.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = C.ink3),
-                        autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = labelStyle.fontSize, stepSize = 0.5.sp),
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (s.onClick != null) "${s.label} ›" else s.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = C.ink3,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -310,7 +316,7 @@ fun StatTiles(stats: List<Stat>, modifier: Modifier = Modifier) {
 fun PaymentRow(payment: Payment, categories: List<Category>, onClick: () -> Unit, today: LocalDate = LocalDate.now()) {
     val cat = categories.firstOrNull { it.id == payment.categoryId }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CategoryTile(if (payment.isRefund) null else payment.categoryId, payment.payee)
@@ -321,7 +327,7 @@ fun PaymentRow(payment: Payment, categories: List<Category>, onClick: () -> Unit
                 if (payment.isBill && !payment.isRefund) { StatusPill("Bill", Tone.NEUTRAL, dot = false); Spacer(Modifier.width(6.dp)) }
                 when {
                     payment.isRefund -> {}
-                    cat == null -> { StatusPill("Uncategorised", Tone.WARNING, dot = false); Spacer(Modifier.width(6.dp)) }
+                    cat == null -> { StatusPill("No category", Tone.WARNING, dot = false); Spacer(Modifier.width(6.dp)) }
                     else -> { Dot(categoryColor(cat.id), 7.dp); Spacer(Modifier.width(5.dp)) }
                 }
                 val meta = listOfNotNull(
@@ -344,6 +350,8 @@ fun PaymentRow(payment: Payment, categories: List<Category>, onClick: () -> Unit
                 payment.worth == false -> StatusPill("Regret", Tone.CRITICAL, dot = false)
             }
         }
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = C.ink3)
     }
 }
 
@@ -595,6 +603,9 @@ fun PaymentSheet(
     payeeRuleCategoryId: String? = null,
     /** Turns "Use for all <payee> payments" on or off once a category is selected. */
     onRememberPayee: ((Boolean) -> Unit)? = null,
+    /** One-time inline tip for first-time visitors. */
+    showTip: Boolean = false,
+    onDismissTip: () -> Unit = {},
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showMessage by remember { mutableStateOf(false) }
@@ -623,6 +634,16 @@ fun PaymentSheet(
                 )
                 Text("${payeeTitle(payment.payee)} · ${whenLabel(payment.timeMillis)}", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
             }
+            if (showTip) {
+                InlineTip(
+                    Tip(
+                        id = TipId.PAYMENT_SHEET,
+                        title = "Fix or organise this payment",
+                        body = "Pick a category, turn on Monthly bill for rent or EMIs, or tap Not a spend? at the bottom if this isn't real spending.",
+                    ),
+                    onDismiss = onDismissTip,
+                )
+            }
             if (!payment.isRefund) {
                 RegretToggle(payment.worth == false) { regret -> onWorth(if (regret) false else true) }
             }
@@ -648,7 +669,7 @@ fun PaymentSheet(
                     Column(Modifier.weight(1f)) {
                         Text("Monthly bill", style = MaterialTheme.typography.bodyMedium, color = C.ink)
                         Text(
-                            "Set aside from your budget each month; doesn't count against your daily limit",
+                            "Kept aside from your budget each month; doesn't count against your daily limit",
                             style = MaterialTheme.typography.bodySmall, color = C.ink3,
                         )
                     }
@@ -675,7 +696,7 @@ fun PaymentSheet(
             }
             // Thumb zone: the "this is wrong" actions sit last.
             if (onNotSpending != null) {
-                GhostButton("Not spending…", Modifier.fillMaxWidth(), icon = Icons.Outlined.Block, onClick = onNotSpending)
+                GhostButton("Not a spend?", Modifier.fillMaxWidth(), icon = Icons.Outlined.Block, onClick = onNotSpending)
             }
             if (payment.source == PaymentSource.CASH) {
                 LinkButton("Delete cash entry", icon = Icons.Outlined.Delete, color = C.criticalText) { onDeleteCash(); onDismiss() }

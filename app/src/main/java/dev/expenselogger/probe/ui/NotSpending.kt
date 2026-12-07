@@ -92,6 +92,7 @@ fun PaymentDetails(
     onNotSpending: (NotSpendingReason, Boolean) -> Unit,
     onMonthlyBill: ((Boolean) -> Unit)? = null,
     onRememberPayee: ((Boolean) -> Unit)? = null,
+    onDismissTip: (String) -> Unit = {},
 ) {
     var asking by rememberSaveable(p.id) { mutableStateOf(false) }
     val message = messageFor(s, p.id)
@@ -109,6 +110,8 @@ fun PaymentDetails(
             payeeRuleCategoryId = Ledger.payeeKey(p.payee)?.let { s.payeeRules[it] },
             onRememberPayee = onRememberPayee,
             onNotSpending = if (p.source == PaymentSource.SMS && !p.isRefund) ({ asking = true }) else null,
+            showTip = TipId.PAYMENT_SHEET !in s.dismissedTips,
+            onDismissTip = { onDismissTip(TipId.PAYMENT_SHEET) },
         )
     }
 }

@@ -26,11 +26,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -76,17 +78,28 @@ class TodayActions(
     val setPayeeRule: (String, Boolean) -> Unit = { _, _ -> },
     /** Hero tapped: open Settings -> Budget. */
     val editBudget: () -> Unit = {},
+    val openBills: () -> Unit = {},
+    val dismissTip: (String) -> Unit = {},
 )
 
 @Composable
-fun TodayScreen(s: UiState, vm: ProbeViewModel, pad: PaddingValues, nav: (Tab) -> Unit, perms: PermissionActions, onEditBudget: () -> Unit = {}) {
+fun TodayScreen(
+    s: UiState,
+    vm: ProbeViewModel,
+    pad: PaddingValues,
+    nav: (Tab) -> Unit,
+    perms: PermissionActions,
+    onEditBudget: () -> Unit = {},
+    onOpenBills: () -> Unit = {},
+) {
     TodayContent(
         s, pad,
         TodayActions(
             nav = nav, allowSms = perms.requestSms,
             categorize = vm::categorize, setWorth = vm::setWorth, setNote = vm::setNote,
             addCash = { a, p, c -> vm.addCash(a, p, c) }, deleteCash = vm::deleteCash,
-            notSpending = vm::notSpending, setMonthlyBill = vm::setMonthlyBill, setPayeeRule = vm::setPayeeRule, editBudget = onEditBudget,
+            notSpending = vm::notSpending, setMonthlyBill = vm::setMonthlyBill, setPayeeRule = vm::setPayeeRule,
+            editBudget = onEditBudget, openBills = onOpenBills, dismissTip = vm::dismissTip,
         ),
     )
 }
@@ -105,6 +118,7 @@ fun TodayContent(
 ) {
     var open by remember { mutableStateOf<String?>(null) }
     var addingCash by rememberSaveable { mutableStateOf(false) }
+    var explanation by remember { mutableStateOf<Explanation?>(null) }
     // Day shown in the list; tapping a bar in the 7-day strip changes it. The hero stays on today.
     var selectedEpoch by rememberSaveable { mutableStateOf(initialDay.toEpochDay()) }
     val selected = LocalDate.ofEpochDay(selectedEpoch).takeIf { !it.isAfter(today) && !it.isBefore(today.minusDays(6)) } ?: today
@@ -125,10 +139,32 @@ fun TodayContent(
                 }
                 r == null -> EmptyState(
                     if (s.scanning) "Reading your bank SMS…" else "No payments yet",
-                    if (s.scanning) "This takes a few seconds." else "Check Settings → Accounts & cards.",
+                    if (s.scanning) "This takes a few seconds." else "Check Settings → Advanced → Accounts & cards.",
                 )
                 else -> {
-                    Hero(r, s, pending, todays.filter { it.isBill && !it.isRefund }, onEdit = a.editBudget)
+                    val tip = pickTodayTip(s, pending)
+                    if (tip != null) {
+                        InlineTip(
+                            tip,
+                            onDismiss = { a.dismissTip(tip.id) },
+                            onAction = tip.action?.let { act ->
+                                {
+                                    a.dismissTip(tip.id)
+                                    when (act) {
+                                        TipAction.OPEN_BILLS -> a.openBills()
+                                        TipAction.OPEN_REVIEW -> a.nav(Tab.REVIEW)
+                                    }
+                                }
+                            },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    Hero(
+                        r, s, pending, todays.filter { it.isBill && !it.isRefund },
+                        onEdit = a.editBudget,
+                        onExplain = { explanation = it },
+                        onReview = { a.nav(Tab.REVIEW) },
+                    )
                     Spacer(Modifier.height(Dimens.SectionGap))
                     WeekStrip(r, selected) { d -> selectedEpoch = (if (d == selected) today else d).toEpochDay() }
                     Spacer(Modifier.height(Dimens.SectionGap))
@@ -172,9 +208,19 @@ fun TodayContent(
             onNotSpending = { reason, always -> a.notSpending(p.id, reason, always) },
             onMonthlyBill = { a.setMonthlyBill(p.id, it) },
             onRememberPayee = { a.setPayeeRule(p.id, it) },
+            onDismissTip = a.dismissTip,
         )
     }
     if (addingCash) CashSheet(s.categories, onDismiss = { addingCash = false }) { amt, who, cat -> a.addCash(amt, who, cat); addingCash = false }
+    explanation?.let { ex ->
+        ExplainSheet(ex, onDismiss = { explanation = null }) { act ->
+            when (act) {
+                ExplainAction.BUDGET -> a.editBudget()
+                ExplainAction.REVIEW -> a.nav(Tab.REVIEW)
+                ExplainAction.BILLS -> Unit
+            }
+        }
+    }
 }
 
 private fun todayLevel(r: Report): StatusLevel? {
@@ -198,28 +244,71 @@ private fun todayStatus(level: StatusLevel) = when (level) {
  * three labelled numbers: tomorrow's limit, the review streak, and what's waiting for review.
  */
 @Composable
-private fun Hero(r: Report, s: UiState, pending: Int, billsToday: List<Payment>, onEdit: () -> Unit) {
+private fun Hero(
+    r: Report,
+    s: UiState,
+    pending: Int,
+    billsToday: List<Payment>,
+    onEdit: () -> Unit,
+    onExplain: (Explanation) -> Unit,
+    onReview: () -> Unit,
+) {
     val limit = r.dailyAllowance
     val left = r.leftToday
     val level = todayLevel(r)
     AppCard {
         if (limit == null || left == null || level == null) {
-            SectionTitle("Spent today", trailing = { LinkButton("Set budget", onClick = onEdit) })
-            HeroNumber(money(r.spentToday), C.ink, maxSize = 44.sp)
-            Text("Set a monthly budget to get a daily limit.", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
+            SectionTitle("Today", trailing = { LinkButton("Set budget", onClick = onEdit) })
+            Row(verticalAlignment = Alignment.Bottom) {
+                HeroNumber(money(r.spentToday), C.ink, Modifier.alignByBaseline(), maxSize = 38.sp, minSize = 22.sp)
+                Text("  spent", style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.alignByBaseline())
+            }
+            Text("Set a monthly budget to get a daily limit.", style = MaterialTheme.typography.bodySmall, color = C.ink2)
             return@AppCard
         }
         val over = left < 0
-        SectionTitle(if (over) "Over today" else "Left today", extra = "Limit ${money(limit)}", trailing = { LinkButton("Edit", onClick = onEdit) })
-        Row(verticalAlignment = Alignment.Bottom) {
-            HeroNumber(money(if (over) -left else left), if (over) C.criticalText else C.ink, Modifier.alignByBaseline(), maxSize = 44.sp)
-            Text(
-                if (over) "  over" else "  left", style = MaterialTheme.typography.bodyLarge, color = C.ink2,
-                modifier = Modifier.alignByBaseline().weight(1f),
-            )
-            Text("${money(r.flexibleSpentToday)} spent", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, modifier = Modifier.alignByBaseline())
+        SectionTitle("Today", trailing = { LinkButton("Change budget", onClick = onEdit) })
+        Column(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { Explain.todayLimit(r)?.let(onExplain) },
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.weight(1f).alignByBaseline(), verticalAlignment = Alignment.Bottom) {
+                    HeroNumber(
+                        money(r.flexibleSpentToday),
+                        if (over) C.criticalText else C.ink,
+                        Modifier.alignByBaseline().weight(1f, fill = false),
+                        maxSize = 38.sp,
+                        minSize = 22.sp,
+                    )
+                    Text(
+                        "  spent", style = MaterialTheme.typography.bodyMedium, color = C.ink2,
+                        maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline(),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "of ${money(limit)} limit", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2,
+                    maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline(),
+                )
+            }
+            SegmentedMeter(if (limit <= 0) 1f else (r.flexibleSpentToday / limit).toFloat(), statusColor(level))
+            val summary = when {
+                left <= -0.5 -> "${money(-left)} over today's limit"
+                left >= 0.5 -> "${money(left)} left to spend today"
+                else -> "Right at today's limit"
+            }
+            val summaryColor = when {
+                left <= -0.5 -> C.criticalText
+                level == StatusLevel.WARNING -> C.warningText
+                else -> C.ink2
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = summaryColor, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Outlined.Info, "Explain today's limit", Modifier.size(14.dp), tint = C.ink3)
+            }
         }
-        SegmentedMeter(if (limit <= 0) 1f else (r.flexibleSpentToday / limit).toFloat(), statusColor(level))
         if (billsToday.isNotEmpty()) {
             val what = if (billsToday.size == 1) {
                 val key = Insights.normalizePayee(billsToday[0].payee)
@@ -229,7 +318,7 @@ private fun Hero(r: Report, s: UiState, pending: Int, billsToday: List<Payment>,
                 StatusPill("Bill", Tone.NEUTRAL, dot = false)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "$what ${money(billsToday.sumOf { it.amount })} paid today: already set aside, your limit is unchanged",
+                    "$what ${money(billsToday.sumOf { it.amount })} paid today · already kept for bills, today's limit is unchanged",
                     style = MaterialTheme.typography.bodySmall, color = C.ink2,
                 )
             }
@@ -239,12 +328,21 @@ private fun Hero(r: Report, s: UiState, pending: Int, billsToday: List<Payment>,
         val tomorrow = r.tomorrowAllowance
         StatTiles(
             listOf(
-                Stat(tomorrow?.let(::money) ?: "–", "Tomorrow", C.criticalText.takeIf { tomorrow != null && tomorrow < limit - 0.5 }),
-                Stat(if (streak > 0) "${streak}d" else "–", "Streak"),
+                Stat(
+                    tomorrow?.let(::money) ?: "–",
+                    "Tomorrow's limit",
+                    C.criticalText.takeIf { tomorrow != null && tomorrow < limit - 0.5 },
+                    onClick = { Explain.tomorrowLimit(r)?.let(onExplain) },
+                ),
+                Stat(
+                    if (streak > 0) "${streak}d" else "–",
+                    "Review streak",
+                    onClick = { onExplain(Explain.reviewStreak(s, pending)) },
+                ),
                 when {
-                    pending > 0 -> Stat("$pending", "To review", C.accentText)
-                    reviewed -> Stat("Done", "Review", C.goodText)
-                    else -> Stat("0", "To review")
+                    pending > 0 -> Stat("$pending", "To review", C.accentText, onClick = onReview)
+                    reviewed -> Stat("Done", "Reviewed", C.goodText, onClick = onReview)
+                    else -> Stat("0", "To review", onClick = onReview)
                 },
             ),
         )
@@ -271,58 +369,69 @@ private fun WeekStrip(r: Report, selected: LocalDate, onSelect: (LocalDate) -> U
     val selIdx = days.indexOf(selected)
     val dimOthers = selected != r.today
     SectionTitle("Last 7 days", trailing = share?.let {
-        { if (over == 0) StatusPill("All under daily share", Tone.GOOD) else StatusPill("$over over daily share", Tone.CRITICAL) }
+        { if (over == 0) StatusPill("All within daily limit", Tone.GOOD) else StatusPill("$over ${if (over == 1) "day" else "days"} over limit", Tone.CRITICAL) }
     })
     Spacer(Modifier.height(8.dp))
     AppCard(padding = 12.dp) {
-      Box(Modifier.fillMaxWidth()) {
-       Column(Modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(44.dp)) {
-            val n = days.size
-            val gap = 8.dp.toPx()
-            val w = (size.width - gap * (n - 1)) / n
-            values.forEachIndexed { i, v ->
-                val h = (v / top * size.height).toFloat().coerceAtLeast(if (v > 0) 3.dp.toPx() else 1.dp.toPx())
-                val color = when {
-                    share != null && v > share -> critical
-                    i == n - 1 -> todayInk
-                    else -> normal
-                }
-                // When another day is picked, fade the rest so the picked bar stands out.
-                val a = if (dimOthers && i != selIdx) 0.3f else 1f
-                drawRoundRect(color.copy(alpha = color.alpha * a), Offset(i * (w + gap), size.height - h), Size(w, h), CornerRadius(3.dp.toPx()))
-            }
-            share?.let {
-                val y = size.height - (it / top * size.height).toFloat()
-                drawLine(lineInk, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
-            }
+      Column(Modifier.fillMaxWidth()) {
+       Box(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+         Canvas(Modifier.fillMaxWidth().height(44.dp)) {
+             val n = days.size
+             val gap = 8.dp.toPx()
+             val w = (size.width - gap * (n - 1)) / n
+             values.forEachIndexed { i, v ->
+                 val h = (v / top * size.height).toFloat().coerceAtLeast(if (v > 0) 3.dp.toPx() else 1.dp.toPx())
+                 val color = when {
+                     share != null && v > share -> critical
+                     i == n - 1 -> todayInk
+                     else -> normal
+                 }
+                 // When another day is picked, fade the rest so the picked bar stands out.
+                 val a = if (dimOthers && i != selIdx) 0.3f else 1f
+                 drawRoundRect(color.copy(alpha = color.alpha * a), Offset(i * (w + gap), size.height - h), Size(w, h), CornerRadius(3.dp.toPx()))
+             }
+             share?.let {
+                 val y = size.height - (it / top * size.height).toFloat()
+                 drawLine(lineInk, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+             }
+         }
+         Spacer(Modifier.height(4.dp))
+         Row(Modifier.fillMaxWidth()) {
+             days.forEachIndexed { i, d ->
+                 val isSel = i == selIdx
+                 Text(
+                     if (i == days.size - 1) "Today" else d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault()),
+                     style = MaterialTheme.typography.labelSmall,
+                     fontWeight = if (isSel) FontWeight.Bold else null,
+                     color = if (isSel) C.accentText else C.ink3,
+                     textAlign = TextAlign.Center,
+                     modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                         .then(if (isSel) Modifier.background(C.accentSoft, MaterialTheme.shapes.extraSmall) else Modifier)
+                         .padding(vertical = 5.dp),
+                 )
+             }
+         }
         }
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth()) {
-            days.forEachIndexed { i, d ->
-                val isSel = i == selIdx
-                Text(
-                    if (i == days.size - 1) "Today" else d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault()),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isSel) FontWeight.Bold else null,
-                    color = if (isSel) C.accentText else C.ink3,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
-                        .then(if (isSel) Modifier.background(C.accentSoft, MaterialTheme.shapes.extraSmall) else Modifier)
-                        .padding(vertical = 5.dp),
-                )
-            }
-        }
+         // Tap targets: the whole column of each day (bar + label), not just the thin bar.
+         Row(Modifier.matchParentSize()) {
+             days.forEach { d ->
+                 Box(
+                     Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.small).clickable { onSelect(d) }
+                         .semantics { contentDescription = "Show payments for ${d.format(dayHeaderFmt)}" },
+                 )
+             }
+         }
        }
-        // Tap targets: the whole column of each day (bar + label), not just the thin bar.
-        Row(Modifier.matchParentSize()) {
-            days.forEach { d ->
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.small).clickable { onSelect(d) }
-                        .semantics { contentDescription = "Show payments for ${d.format(dayHeaderFmt)}" },
-                )
-            }
-        }
+       Row(
+           Modifier.fillMaxWidth().padding(top = 6.dp),
+           horizontalArrangement = Arrangement.SpaceBetween,
+           verticalAlignment = Alignment.CenterVertically,
+       ) {
+           if (share != null) Text("Dashed line = daily limit", style = MaterialTheme.typography.labelSmall, color = C.ink3)
+           else Spacer(Modifier.width(1.dp))
+           Text("Tap a day", style = MaterialTheme.typography.labelSmall, color = C.ink3)
+       }
       }
     }
 }

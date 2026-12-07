@@ -12,10 +12,12 @@ import dev.expenselogger.probe.parser.Senders
 import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.ui.more.AboutPage
 import dev.expenselogger.probe.ui.more.AccountsPage
+import dev.expenselogger.probe.ui.more.AdvancedPage
 import dev.expenselogger.probe.ui.more.BillsPage
 import dev.expenselogger.probe.ui.more.BudgetPage
 import dev.expenselogger.probe.ui.more.CategoriesPage
 import dev.expenselogger.probe.ui.more.CategoryEditPage
+import dev.expenselogger.probe.ui.more.HowItWorksPage
 import dev.expenselogger.probe.ui.more.MoreHome
 import dev.expenselogger.probe.ui.more.PermissionsPage
 import dev.expenselogger.probe.ui.more.NotCountedPage
@@ -72,6 +74,10 @@ class MoreScreenshotTest {
     @Test fun homeNoSms() = shot("more-home-nosms-light") {
         MoreHome(state.copy(hasSms = false, budget = state.budget.copy(monthlyBudget = null)), PaddingValues(), {}, {}, {})
     }
+
+    @Test fun advancedLight() = shot("more-advanced-light") { AdvancedPage(state, PaddingValues(), {}, {}) }
+    @Test fun advancedDark() = shot("more-advanced-dark", dark = true) { AdvancedPage(state, PaddingValues(), {}, {}) }
+    @Test fun advancedAccounts() = shot("more-advanced-accounts-dark", dark = true) { AdvancedPage(accountsState, PaddingValues(), {}, {}) }
 
     private val budget: @Composable () -> Unit = { BudgetPage(state.budget, PaddingValues(), {}, {}, today = SampleData.now.toLocalDate()) }
     @Test fun budgetLight() = shot("more-budget-light", content = budget)
@@ -184,6 +190,7 @@ class MoreScreenshotTest {
     private val about: @Composable () -> Unit = { AboutPage(state, PaddingValues(), {}, {}) }
     @Test fun aboutLight() = shot("more-about-light", content = about)
     @Test fun aboutDark() = shot("more-about-dark", dark = true, content = about)
+    @Test fun howItWorksDark() = shot("more-how-it-works-dark", dark = true) { HowItWorksPage(PaddingValues()) {} }
 
     /** A few SYNTHETIC bank SMS run through the real parser. */
     private fun smsRows(): List<SmsRow> {

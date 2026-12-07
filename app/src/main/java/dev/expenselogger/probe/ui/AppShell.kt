@@ -88,6 +88,14 @@ data class PermissionActions(
  */
 @Composable
 fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, perms: PermissionActions) {
+    if (!s.onboarded && !s.hasSms) {
+        OnboardingScreen(
+            onSetBudget = { amount -> vm.setBudget(s.budget.copy(monthlyBudget = amount)) },
+            onAllowSms = perms.requestSms,
+            onFinish = vm::completeOnboarding,
+        )
+        return
+    }
     val pager = rememberPagerState(initialPage = if (tab == Tab.INSIGHTS) 1 else 0) { 2 }
     val currentTab by rememberUpdatedState(tab)
     val setTab by rememberUpdatedState(onTab)
@@ -108,6 +116,7 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
     var moreStart by remember { mutableStateOf(MorePage.HOME) }
     val goTab: (Tab) -> Unit = { t -> if (t == Tab.MORE) moreStart = MorePage.HOME; onTab(t) }
     val editBudget = { moreStart = MorePage.BUDGET; onTab(Tab.MORE) }
+    val openBills = { moreStart = MorePage.BILLS; onTab(Tab.MORE) }
 
     val slide = sharedAxisX()
     val fade = fadeThrough()
@@ -143,8 +152,8 @@ fun AppShell(s: UiState, vm: ProbeViewModel, tab: Tab, onTab: (Tab) -> Unit, per
                         } else {
                             if (tab == Tab.INSIGHTS) BackHandler { onTab(Tab.TODAY) }
                             HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-                                if (page == 0) TodayScreen(s, vm, PaddingValues(0.dp), goTab, perms, onEditBudget = editBudget)
-                                else MonthScreen(s, vm, PaddingValues(0.dp), onTab)
+                                if (page == 0) TodayScreen(s, vm, PaddingValues(0.dp), goTab, perms, onEditBudget = editBudget, onOpenBills = openBills)
+                                else MonthScreen(s, vm, PaddingValues(0.dp), onTab, onEditBudget = editBudget, onOpenBills = openBills)
                             }
                         }
                     }

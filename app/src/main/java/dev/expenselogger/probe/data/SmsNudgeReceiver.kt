@@ -93,7 +93,7 @@ object Nudger {
             else txn.counterparty?.let { append(" at ").append(it) } ?: append(" spent")
         }
         if (isBill) {
-            post(ctx, title, listOf("Monthly bill, already set aside: today's limit unchanged"))
+            post(ctx, title, listOf("Monthly bill, already kept aside: today's limit unchanged"))
             return
         }
         // Two lines at most: where today stands, and what it costs tomorrow.

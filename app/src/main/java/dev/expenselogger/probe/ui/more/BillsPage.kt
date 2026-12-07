@@ -81,7 +81,7 @@ fun BillsPage(
     val dayFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
     SettingsPage(
         "Monthly bills", pad, onBack,
-        intro = "Set aside from your budget at the start of each month, so paying them never counts against a day.",
+        intro = "Kept aside from your budget at the start of each month, so paying them never counts against a day.",
     ) {
         if (s.suggestions.isNotEmpty()) {
             item { SectionTitle("Suggested", Modifier.padding(start = 16.dp), extra = s.suggestions.size.toString()) }
@@ -97,7 +97,7 @@ fun BillsPage(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(payeeTitle(g.name), color = C.ink, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                                     Spacer(Modifier.width(8.dp))
-                                    StatusPill(if (isSip) "SIP" else "Bill", if (isSip) Tone.GOOD else Tone.NEUTRAL, dot = false)
+                                    StatusPill(if (isSip) "Investment" else "Bill", if (isSip) Tone.GOOD else Tone.NEUTRAL, dot = false)
                                 }
                             },
                             supportingContent = {
@@ -132,12 +132,12 @@ fun BillsPage(
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(money(r.billsSetAside), style = MaterialTheme.typography.headlineMedium.merge(Tnum), color = C.ink, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.width(8.dp))
-                            Text("set aside", style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.padding(bottom = 3.dp))
+                            Text("kept for bills", style = MaterialTheme.typography.bodyMedium, color = C.ink2, modifier = Modifier.padding(bottom = 3.dp))
                         }
                         s.budget.monthlyBudget?.let { Text("of ${money(it)}", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, modifier = Modifier.padding(bottom = 3.dp)) }
                     }
                     val paidCount = bills.count { it.isPaid }
-                    val left = r.flexibleBudget?.let { "${money(it)} left for day-to-day spending · " }.orEmpty()
+                    val left = r.flexibleBudget?.let { "${money(it)} left for everyday spending · " }.orEmpty()
                     Text("$left$paidCount of ${bills.size} paid", style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.ink2)
                 }
             }
@@ -199,7 +199,7 @@ fun BillsPage(
                     }
                 }
             }
-            item { Hint("SIPs and savings are not set aside. Tap an amount to change it, or to remove it.") }
+            item { Hint("Savings and investments are outside your spending budget. Tap an amount to change or remove it.") }
         }
         item { SectionTitle("Add a bill", Modifier.padding(start = 16.dp, top = 12.dp)) }
         item {
@@ -208,7 +208,7 @@ fun BillsPage(
                     androidx.compose.ui.text.buildAnnotatedString {
                         append("Open any payment and turn on ")
                         pushStyle(androidx.compose.ui.text.SpanStyle(color = C.ink, fontWeight = FontWeight.SemiBold)); append("Monthly bill"); pop()
-                        append(". The amount you paid becomes the amount set aside.")
+                        append(". The amount you paid is kept aside each month.")
                     },
                     style = MaterialTheme.typography.bodyMedium, color = C.ink2,
                 )
@@ -226,7 +226,7 @@ fun BillsPage(
             title = { Text(payeeTitle(bill.commitment.name)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Field(if (sip) "Amount saved each month" else "Amount set aside each month", text, { text = it }, prefix = "₹", numeric = true)
+                    Field(if (sip) "Amount saved each month" else "Amount kept aside each month", text, { text = it }, prefix = "₹", numeric = true)
                     TonalAction(if (sip) "Remove SIP" else "Remove bill", { onRemove(bill.commitment.payeeKey); editing = null }, destructive = true)
                 }
             },

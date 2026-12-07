@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CurrencyRupee
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.SyncAlt
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.probe.data.ReminderSettings
 import dev.expenselogger.probe.insights.BudgetSettings
+import dev.expenselogger.probe.insights.CommitmentKind
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.ledger.Category
 import dev.expenselogger.probe.ledger.SpendKind
@@ -75,9 +78,12 @@ import java.util.Locale
 
 /** Sub-pages of Settings, with the page each one goes back to. */
 enum class MorePage(val parentName: String?) {
-    HOME(null), BUDGET("HOME"), BILLS("BUDGET"), CATEGORIES("HOME"), CATEGORY_EDIT("CATEGORIES"), NOTIFICATIONS("HOME"),
-    ACCOUNTS("HOME"), NOT_COUNTED("HOME"), SENDERS("HOME"), SCAN("HOME"), SMS_LOG("HOME"),
-    ABOUT("HOME"), PERMISSIONS("ABOUT"), NOTIF_LOG("ABOUT");
+    HOME(null),
+    BUDGET("HOME"), BILLS("HOME"), CATEGORIES("HOME"), CATEGORY_EDIT("CATEGORIES"),
+    NOTIFICATIONS("HOME"), NOT_COUNTED("HOME"), SCAN("HOME"),
+    ADVANCED("HOME"), ACCOUNTS("ADVANCED"), SENDERS("ADVANCED"), SMS_LOG("ADVANCED"),
+    PERMISSIONS("ADVANCED"), NOTIF_LOG("ADVANCED"),
+    HOW_IT_WORKS("HOME"), ABOUT("HOME");
 
     val parent: MorePage get() = parentName?.let { valueOf(it) } ?: HOME
 
@@ -116,11 +122,6 @@ fun MoreHome(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         }
-        // Highlighted: where your money went by account, and a badge when SMS show an account to add.
-        item {
-            AccountsCard(rememberAccounts(s)) { onOpen(MorePage.ACCOUNTS) }
-            Spacer(Modifier.height(16.dp))
-        }
         item {
             RowsCard {
                 val b = s.budget
@@ -130,6 +131,19 @@ fun MoreHome(
                     onClick = { onOpen(MorePage.BUDGET) }, icon = Icons.Outlined.AccountBalanceWallet,
                 )
                 RowDivider()
+                val billsKept = s.report?.billsSetAside ?: s.commitments.filter { it.kind == CommitmentKind.BILL }.sumOf { it.expected }
+                SettingsRow(
+                    "Monthly bills",
+                    if (billsKept > 0) "${money(billsKept)} kept for bills" else "None yet",
+                    onClick = { onOpen(MorePage.BILLS) }, icon = Icons.Outlined.Receipt,
+                    trailing = if (s.suggestions.isNotEmpty()) ({
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            StatusPill("${s.suggestions.size} suggested", Tone.WARNING, dot = false)
+                            Chevron()
+                        }
+                    }) else null,
+                )
+                RowDivider()
                 val visible = s.categories.count { !it.hidden }
                 val limits = s.categories.count { !it.hidden && (it.monthlyLimit ?: 0.0) > 0 }
                 SettingsRow(
@@ -137,7 +151,11 @@ fun MoreHome(
                     "$visible shown" + if (limits > 0) " · $limits with a limit" else "",
                     onClick = { onOpen(MorePage.CATEGORIES) }, icon = Icons.Outlined.Category,
                 )
-                RowDivider()
+            }
+        }
+        item { GroupLabel("Alerts & rules") }
+        item {
+            RowsCard {
                 val parts = buildList {
                     if (r.dailyReview) add("Check-in ${clock(r.dailyReviewAt)}")
                     if (r.weeklyRecap) add(if (isEmpty()) "Weekly recap" else "recap")
@@ -148,38 +166,53 @@ fun MoreHome(
                     if (parts.isEmpty()) "Off" else parts.joinToString(" · "),
                     onClick = { onOpen(MorePage.NOTIFICATIONS) }, icon = Icons.Outlined.NotificationsNone,
                 )
-            }
-        }
-        item { GroupLabel("What counts as spending") }
-        item {
-            RowsCard {
+                RowDivider()
                 SettingsRow(
-                    "Own transfers & ignored",
+                    "Not counted as spending",
                     notCountedSummary(s),
                     onClick = { onOpen(MorePage.NOT_COUNTED) }, icon = Icons.Outlined.SyncAlt,
                 )
                 RowDivider()
-                val senders = s.senders.count { it.inBankList }
                 SettingsRow(
-                    "Bank senders",
-                    if (senders == 0) "None yet" else "$senders sender" + if (senders > 1) "s" else "",
-                    onClick = { onOpen(MorePage.SENDERS) }, icon = Icons.Outlined.AccountBalance,
-                )
-            }
-        }
-        item { GroupLabel("Messages") }
-        item {
-            RowsCard {
-                SettingsRow(
-                    "Scan period",
+                    "How far back to look",
                     "Last ${s.scanDays} days" + if (s.scannedCount > 0) " · %,d read".format(s.scannedCount) else "",
                     onClick = { onOpen(MorePage.SCAN) }, icon = Icons.Outlined.History,
                 )
-                RowDivider()
-                SettingsRow("Message log", "Every SMS read, and why skipped", onClick = { onOpen(MorePage.SMS_LOG) }, icon = Icons.Outlined.Sms)
+            }
+        }
+        item { GroupLabel("More") }
+        item {
+            val toCheck = rememberAccounts(s).toReview
+            val missing = missingPermissions(s)
+            RowsCard {
+                SettingsRow(
+                    "Advanced",
+                    "Accounts, bank senders, logs, permissions",
+                    onClick = { onOpen(MorePage.ADVANCED) }, icon = Icons.Outlined.Tune,
+                    trailing = when {
+                        toCheck > 0 -> ({
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                StatusPill("$toCheck to check", Tone.ACCENT, dot = false)
+                                Chevron()
+                            }
+                        })
+                        missing.isNotEmpty() -> ({
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                StatusPill("Needs attention", Tone.WARNING, dot = false)
+                                Chevron()
+                            }
+                        })
+                        else -> null
+                    },
+                )
                 RowDivider()
                 SettingsRow(
-                    "About & privacy", "Permissions, notification log",
+                    "How it works", "Daily limit, bills, review and privacy",
+                    onClick = { onOpen(MorePage.HOW_IT_WORKS) }, icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                )
+                RowDivider()
+                SettingsRow(
+                    "About & privacy", "Stays on this phone · read-only",
                     onClick = { onOpen(MorePage.ABOUT) }, icon = Icons.Outlined.PrivacyTip,
                 )
             }
@@ -233,7 +266,7 @@ fun BudgetPage(budget: BudgetSettings, pad: PaddingValues, onBack: () -> Unit, o
                 Spacer(Modifier.height(12.dp))
                 RowsCard {
                     SettingsRow(
-                        "Monthly bills", if (billsSetAside > 0) "${money(billsSetAside)} set aside" else "None yet", onClick = onOpenBills,
+                        "Monthly bills", if (billsSetAside > 0) "${money(billsSetAside)} kept for bills" else "None yet", onClick = onOpenBills,
                         icon = Icons.Outlined.Receipt,
                         trailing = if (suggestedCount > 0) ({ Row(verticalAlignment = Alignment.CenterVertically) { StatusPill("$suggestedCount suggested", Tone.WARNING, dot = false); Chevron() } }) else null,
                     )
@@ -509,7 +542,7 @@ private fun PermRow(title: String, body: String, granted: Boolean?, action: Stri
 
 @Composable
 fun ScanPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onSetDays: (Int) -> Unit, onScan: () -> Unit) {
-    SettingsPage("Scan period", pad, onBack, intro = "How far back to read your bank SMS.") {
+    SettingsPage("How far back to look", pad, onBack, intro = "How far back to read your bank SMS.") {
         item {
             AppCard(padding = 16.dp) {
                 Row {
@@ -550,10 +583,92 @@ private fun missingPermissions(s: UiState): List<String> = buildList {
     if (!s.hasPhone) add("SIM list")
 }
 
+// ---------------------------------------------------------------- advanced
+
+@Composable
+fun AdvancedPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MorePage) -> Unit) {
+    SettingsPage("Advanced", pad, onBack, intro = "Accounts, SMS sources, and logs for troubleshooting.") {
+        item {
+            AccountsCard(rememberAccounts(s)) { onOpen(MorePage.ACCOUNTS) }
+            Spacer(Modifier.height(16.dp))
+        }
+        item {
+            RowsCard {
+                val senders = s.senders.count { it.inBankList }
+                SettingsRow(
+                    "Bank senders",
+                    if (senders == 0) "None yet" else "$senders sender" + if (senders > 1) "s" else "",
+                    onClick = { onOpen(MorePage.SENDERS) }, icon = Icons.Outlined.AccountBalance,
+                )
+            }
+        }
+        item { GroupLabel("Logs & permissions") }
+        item {
+            RowsCard {
+                SettingsRow("Message log", "Every SMS read, and why skipped", onClick = { onOpen(MorePage.SMS_LOG) }, icon = Icons.Outlined.Sms)
+                RowDivider()
+                SettingsRow("Notification log", "${s.notifs.size} payment notifications", onClick = { onOpen(MorePage.NOTIF_LOG) }, icon = Icons.Outlined.NotificationsNone)
+                RowDivider()
+                val missing = missingPermissions(s)
+                SettingsRow(
+                    "Permissions",
+                    if (missing.isEmpty()) "All allowed" else null,
+                    onClick = { onOpen(MorePage.PERMISSIONS) }, icon = Icons.Outlined.Info,
+                    status = if (missing.isEmpty()) null else StatusLevel.WARNING to "Needs ${missing.joinToString(", ")}",
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- how it works
+
+@Composable
+fun HowItWorksPage(pad: PaddingValues, onBack: () -> Unit) {
+    SettingsPage("How it works", pad, onBack, intro = "Five quick ideas behind the app.") {
+        item {
+            RowsCard {
+                GuidePoint(
+                    "Daily limit",
+                    "Your monthly budget (minus fixed bills) is split across the days left in the month. Spending less today raises tomorrow's limit; going over lowers it.",
+                )
+                RowDivider()
+                GuidePoint(
+                    "Fixed monthly bills",
+                    "Open rent, Wi-Fi, or an EMI and turn on Monthly bill. It's kept aside up front so paying it never breaks your daily limit.",
+                )
+                RowDivider()
+                GuidePoint(
+                    "Daily review & regret",
+                    "Evening review asks one quick question: Regret or Next. Necessities like groceries and fixed bills are skipped automatically.",
+                )
+                RowDivider()
+                GuidePoint(
+                    "Saved & invested",
+                    "SIPs, mutual funds, PPF, and FDs are tracked separately on Month and never counted as spending.",
+                )
+                RowDivider()
+                GuidePoint(
+                    "Not a spend?",
+                    "Moved money to your own account, paid a card bill, or got a duplicate alert? Tap Not a spend? on any payment to exclude it.",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuidePoint(title: String, body: String) {
+    RowItem(
+        headlineContent = { Text(title, color = C.ink) },
+        supportingContent = { Text(body) },
+    )
+}
+
 // ---------------------------------------------------------------- about
 
 @Composable
-fun AboutPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MorePage) -> Unit) {
+fun AboutPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MorePage) -> Unit = {}) {
     SettingsPage("About & privacy", pad, onBack, intro = "Turns your bank SMS into a daily picture of your spending.") {
         item {
             RowsCard {
@@ -564,20 +679,6 @@ fun AboutPage(s: UiState, pad: PaddingValues, onBack: () -> Unit, onOpen: (MoreP
                 AboutPoint(Icons.Outlined.Lock, "Never touches your bank", "Can't open banking or UPI apps, or move money.")
                 RowDivider()
                 AboutPoint(Icons.Outlined.FileDownload, "Your data, your files", "Export to CSV any time from the message log.")
-            }
-        }
-        item { GroupLabel("Diagnostics") }
-        item {
-            RowsCard {
-                val missing = missingPermissions(s)
-                SettingsRow(
-                    "Permissions",
-                    if (missing.isEmpty()) "All allowed" else null,
-                    onClick = { onOpen(MorePage.PERMISSIONS) }, icon = Icons.Outlined.Info,
-                    status = if (missing.isEmpty()) null else StatusLevel.WARNING to "Needs ${missing.joinToString(", ")}",
-                )
-                RowDivider()
-                SettingsRow("Notification log", "${s.notifs.size} payment notifications", onClick = { onOpen(MorePage.NOTIF_LOG) }, icon = Icons.Outlined.NotificationsNone)
             }
         }
     }

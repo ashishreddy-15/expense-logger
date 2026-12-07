@@ -101,7 +101,7 @@ fun ReviewContent(
         var asking by rememberSaveable(current?.id) { mutableStateOf(false) }
         PageHeader("Review today", onBack = { a.nav(Tab.TODAY) }, trailing = {
             if (current != null) {
-                if (current.source == PaymentSource.SMS) LinkButton("Not spending\u2026") { asking = true }
+                if (current.source == PaymentSource.SMS) LinkButton("Not a spend?") { asking = true }
             }
         })
         if (current == null) {
@@ -196,6 +196,12 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
         }
         // No question: Regret is the only verdict; Next means "fine, move on" (recorded as no regret,
         // so it isn't asked again).
+        Text(
+            "Any regret on this payment?",
+            style = MaterialTheme.typography.labelMedium,
+            color = C.ink2,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
         Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GhostButton("Regret", Modifier.weight(1f), icon = Icons.Filled.Close, destructive = true) { a.setWorth(p.id, false); onDone() }
             PrimaryButton("Next", Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.ArrowForward) { a.setWorth(p.id, true); onDone() }

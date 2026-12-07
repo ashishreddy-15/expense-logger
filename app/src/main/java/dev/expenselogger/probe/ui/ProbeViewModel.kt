@@ -136,6 +136,8 @@ data class UiState(
     val undoLabel: String? = null,
     /** Saved payee -> category rules ("Use for all <payee> payments"). */
     val payeeRules: Map<String, String> = emptyMap(),
+    val onboarded: Boolean = true,
+    val dismissedTips: Set<String> = emptySet(),
 )
 
 class ProbeViewModel(app: Application) : AndroidViewModel(app) {
@@ -157,6 +159,8 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
             budget = prefs.budget,
             nudges = prefs.nudges,
             reminders = prefs.reminders,
+            onboarded = prefs.onboarded,
+            dismissedTips = prefs.dismissedTips,
         ),
     )
     val state: StateFlow<UiState> = _state
@@ -167,6 +171,17 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
         prefs.budget = b
         _state.update { it.copy(budget = prefs.budget) }
         reparse()
+    }
+
+    fun completeOnboarding() {
+        prefs.onboarded = true
+        _state.update { it.copy(onboarded = true) }
+    }
+
+    fun dismissTip(id: String) {
+        val next = prefs.dismissedTips + id
+        prefs.dismissedTips = next
+        _state.update { it.copy(dismissedTips = next) }
     }
 
     // ---------------------------------------------------------------- categories & review
