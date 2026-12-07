@@ -208,6 +208,13 @@ class ProbeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeBill(payeeKey: String) = mutate { ledger.removeCommitment(payeeKey) }
 
+    /** "Add" on a suggestion: it becomes a monthly bill or SIP at the suggested amount. */
+    fun acceptSuggestion(s: dev.expenselogger.probe.insights.Suggestion) =
+        mutate { ledger.upsertCommitment(Commitment(s.payeeKey, s.name, s.amount, s.kind)) }
+
+    /** "Not a bill / Not a SIP": never suggest this payee again. */
+    fun dismissSuggestion(payeeKey: String) = mutate { prefs.dismissedSuggestions = prefs.dismissedSuggestions + payeeKey }
+
     /** false = regret, true = no regret, null = clear. */
     fun setWorth(paymentId: String, worth: Boolean?) = mutate { ledger.setWorth(paymentId, worth) }
 
