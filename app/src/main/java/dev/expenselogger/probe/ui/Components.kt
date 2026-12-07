@@ -274,7 +274,7 @@ fun StatusPill(text: String, tone: Tone, modifier: Modifier = Modifier, dot: Boo
 }
 
 /** One labelled number in a [StatTiles] row. */
-data class Stat(val value: String, val label: String, val color: Color? = null)
+data class Stat(val value: String, val label: String, val color: Color? = null, val onClick: (() -> Unit)? = null)
 
 /** A row of labelled numbers ("₹3,833 / TOMORROW"), split by thin dividers. */
 @Composable
@@ -284,8 +284,11 @@ fun StatTiles(stats: List<Stat>, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             stats.forEachIndexed { i, s ->
                 if (i > 0) Box(Modifier.width(1.dp).height(36.dp).background(C.line))
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(s.value, style = MaterialTheme.typography.titleMedium.merge(Tnum), color = s.color ?: C.ink, maxLines = 1)
+                Column(
+                    Modifier.weight(1f).then(if (s.onClick != null) Modifier.clickable(onClick = s.onClick) else Modifier),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(s.value, style = (if (stats.size > 3) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).merge(Tnum), color = s.color ?: C.ink, maxLines = 1)
                     Text(
                         s.label.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.8.sp, color = C.ink3, maxLines = 1,
@@ -309,6 +312,7 @@ fun PaymentRow(payment: Payment, categories: List<Category>, onClick: () -> Unit
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(payeeTitle(payment.payee), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (payment.isBill && !payment.isRefund) { StatusPill("Bill", Tone.NEUTRAL, dot = false); Spacer(Modifier.width(6.dp)) }
                 when {
                     payment.isRefund -> {}
                     cat == null -> { StatusPill("Uncategorised", Tone.WARNING, dot = false); Spacer(Modifier.width(6.dp)) }

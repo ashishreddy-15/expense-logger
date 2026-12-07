@@ -24,6 +24,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
 class MainScreensScreenshotTest {
     private val pad = PaddingValues()
+    private val rentUnpaid = SampleData.state(nowAt = java.time.LocalDateTime.of(2026, 12, 3, 21, 30), rentPaid = false, investments = false)
+    private val rentDay = SampleData.state(nowAt = java.time.LocalDateTime.of(2026, 12, 1, 21, 30), investments = false)
 
     private fun shot(name: String, dark: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
         captureRoboImage("build/screenshots/$name.png") {
@@ -48,6 +50,18 @@ class MainScreensScreenshotTest {
 
     @Test fun monthLight() = shot("main-month-light") { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(), pad, MonthActions()) } }
     @Test fun monthDark() = shot("main-month-dark", dark = true) { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(), pad, MonthActions()) } }
+    /** Day 3, rent not paid yet: its hatched share is kept aside and an amber notice says so. */
+    @Test fun monthRentUnpaid() = shot("main-month-rent-unpaid-light") { Tabbed(Tab.INSIGHTS) { MonthContent(rentUnpaid, pad, MonthActions()) } }
+    @Test fun monthRentUnpaidDark() = shot("main-month-rent-unpaid-dark", dark = true) { Tabbed(Tab.INSIGHTS) { MonthContent(rentUnpaid, pad, MonthActions()) } }
+    @Test fun todayRentDay() = shot("main-today-rent-day-light") { Tabbed(Tab.TODAY) { TodayContent(rentDay, pad, TodayActions()) } }
+    @Test fun todayRentDayDark() = shot("main-today-rent-day-dark", dark = true) { Tabbed(Tab.TODAY) { TodayContent(rentDay, pad, TodayActions()) } }
+    @Test fun investedLight() = invested("main-invested-light", dark = false)
+    @Test fun investedDark() = invested("main-invested-dark", dark = true)
+    private fun invested(name: String, dark: Boolean) = shot(name, dark) {
+        val s = SampleData.state()
+        val list = dev.expenselogger.probe.data.LedgerRepository.investments(s.rows)
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(C.surface)) { InvestedContent("December", list, s.budget.monthlyIncome) {} }
+    }
     @Test fun monthByAccount() = shot("main-month-account-light") {
         Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state().copy(accountNames = mapOf("1234" to "HDFC Salary", "9012" to "ICICI card")), pad, MonthActions(), byAccount = true) }
     }
