@@ -41,7 +41,6 @@ class LedgerStore private constructor(context: Context) :
         if (oldVersion < 3) createV3(db)
     }
 
-    /** v2: "Not spending" marks on single messages, and message shapes to always ignore. */
     /** v3: monthly commitments (bills set aside from the budget). */
     private fun createV3(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS commitment(payee TEXT PRIMARY KEY, name TEXT NOT NULL, expected REAL NOT NULL, kind TEXT NOT NULL)")
@@ -70,6 +69,7 @@ class LedgerStore private constructor(context: Context) :
         writableDatabase.delete("commitment", "payee=?", arrayOf(payeeKey))
     }
 
+    /** v2: "Not spending" marks on single messages, and message shapes to always ignore. */
     private fun createV2(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS sms_mark(sms_id INTEGER PRIMARY KEY, reason TEXT NOT NULL, time INTEGER NOT NULL)")
         db.execSQL(

@@ -3,6 +3,8 @@ package dev.expenselogger.probe.ui
 import dev.expenselogger.probe.data.RawSms
 import dev.expenselogger.probe.data.SmsRow
 import dev.expenselogger.probe.insights.BudgetSettings
+import dev.expenselogger.probe.insights.Commitment
+import dev.expenselogger.probe.insights.CommitmentKind
 import dev.expenselogger.probe.parser.ParserConfig
 import dev.expenselogger.probe.parser.Senders
 import dev.expenselogger.probe.parser.TransactionParser
@@ -27,6 +29,11 @@ object SampleData {
     val nowMillis: Long get() = now.atZone(zone).toInstant().toEpochMilli()
     private fun at(d: LocalDateTime) = d.atZone(zone).toInstant().toEpochMilli()
 
+    /** Rent, paid on the 1st and marked as a monthly bill: set aside from the budget. */
+    const val RENT = 15_000.0
+    private val rent = Commitment("SHARMA PROPERTIES", "SHARMA PROPERTIES", RENT, CommitmentKind.BILL)
+
+    /** [budget] is what's left for flexible spending; rent is added on top as a monthly bill. */
     fun state(budget: Double? = 30_000.0, reviewedDays: Int = 5): UiState {
         val rnd = Random(7)
         val sms = mutableListOf<SmsSpend>()
@@ -47,6 +54,7 @@ object SampleData {
             if (weekend && rnd.nextDouble() < 0.4) add(day.atTime(16, 0), 1200.0 + rnd.nextInt(2500), "AMAZON PAY INDIA")
             if (rnd.nextDouble() < 0.2) add(day.atTime(10, 30), 60.0 + rnd.nextInt(200), null)
             if (day.dayOfMonth == 5) add(day.atTime(11, 0), 499.0, "AIRTEL")
+            if (day.dayOfMonth == 1) add(day.atTime(10, 0), RENT, "SHARMA PROPERTIES")
             day = day.plusDays(1)
         }
         // Today: a few uncategorised ones.
@@ -83,17 +91,17 @@ object SampleData {
         val cash = listOf(CashExpense(1, at(now.minusHours(7)), 60.0, "Auto rickshaw", null))
 
         val cats = Categories.DEFAULTS.map { if (it.id == "food") it.copy(monthlyLimit = 6_000.0) else it }
-        val payments = Ledger.build(sms, cash, assignments + ("cash:1" to Assignment("cash:1", "transport", null, null)), rules, cats)
-        val settings = BudgetSettings(monthlyBudget = budget, monthlyIncome = 85_000.0)
-        val report = Insights.report(Ledger.spendEvents(payments), settings, nowMillis, zone)
+        val payments = Ledger.build(sms, cash, assignments + ("cash:1" to Assignment("cash:1", "transport", null, null)), rules, cats, setOf(rent.payeeKey))
+        val settings = BudgetSettings(monthlyBudget = budget?.plus(RENT), monthlyIncome = 85_000.0)
+        val report = Insights.report(Ledger.spendEvents(payments), settings, nowMillis, zone, listOf(rent))
         val today = now.toLocalDate()
         val catReport = CategoryInsights.report(payments, cats, report.period, report.period.previous(1), today, zone)
         val reviewed = (1..reviewedDays).map { today.minusDays(it.toLong()) }.toSet()
-        val streaks = CategoryInsights.streaks(reviewed, payments, settings, today, zone)
+        val streaks = CategoryInsights.streaks(reviewed, payments, settings, today, zone, listOf(rent))
         return UiState(
             hasSms = true, hasPhone = true, budget = settings,
             report = report, payments = payments, categories = cats,
-            categoryReport = catReport, streaks = streaks, rows = rows,
+            categoryReport = catReport, streaks = streaks, rows = rows, commitments = listOf(rent),
         )
     }
 }

@@ -60,7 +60,7 @@ object LedgerRepository {
         val catReport = CategoryInsights.report(
             payments, categories, report.period, report.period.previous(settings.periodStartDay), today, zone,
         )
-        val streaks = CategoryInsights.streaks(store.reviewedDays(), payments, settings, today, zone)  // TODO(merge): pass commitments = commitments once CategoryInsights.streaks takes it
+        val streaks = CategoryInsights.streaks(store.reviewedDays(), payments, settings, today, zone, commitments)
         return Snapshot(rows, payments, categories, report, catReport, streaks, commitments)
     }
 

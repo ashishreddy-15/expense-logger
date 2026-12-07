@@ -177,8 +177,9 @@ fun TodayContent(
 private fun todayLevel(r: Report): StatusLevel? {
     val limit = r.dailyAllowance ?: return null
     return when {
-        r.spentToday > limit -> StatusLevel.CRITICAL
-        r.spentToday > limit * 0.8 -> StatusLevel.WARNING
+        // Against the daily limit: bill payments are set aside, so they never count here.
+        r.flexibleSpentToday > limit -> StatusLevel.CRITICAL
+        r.flexibleSpentToday > limit * 0.8 -> StatusLevel.WARNING
         else -> StatusLevel.GOOD
     }
 }
@@ -213,9 +214,9 @@ private fun Hero(r: Report, s: UiState, pending: Int, onEdit: () -> Unit) {
                 if (over) "  over" else "  left", style = MaterialTheme.typography.bodyLarge, color = C.ink2,
                 modifier = Modifier.alignByBaseline().weight(1f),
             )
-            Text("${money(r.spentToday)} spent", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, modifier = Modifier.alignByBaseline())
+            Text("${money(r.flexibleSpentToday)} spent", style = MaterialTheme.typography.bodyMedium.merge(Tnum), color = C.ink2, modifier = Modifier.alignByBaseline())
         }
-        SegmentedMeter(if (limit <= 0) 1f else (r.spentToday / limit).toFloat(), statusColor(level))
+        SegmentedMeter(if (limit <= 0) 1f else (r.flexibleSpentToday / limit).toFloat(), statusColor(level))
         val reviewed = s.streaks?.reviewedToday == true
         val streak = s.streaks?.reviewDays ?: 0
         val tomorrow = r.tomorrowAllowance
@@ -240,9 +241,10 @@ private fun Hero(r: Report, s: UiState, pending: Int, onEdit: () -> Unit) {
 @Composable
 private fun WeekStrip(r: Report, selected: LocalDate, onSelect: (LocalDate) -> Unit) {
     val budget = r.settings.monthlyBudget
-    val share = budget?.let { it / r.period.days }
+    // Bills are set aside, so the bars and the line are flexible spending only.
+    val share = r.evenShare.takeIf { budget != null }
     val days = (6 downTo 0).map { r.today.minusDays(it.toLong()) }
-    val values = days.map { r.daily[it] ?: 0.0 }
+    val values = days.map { r.dailyFlexible[it] ?: 0.0 }
     val over = if (share == null) 0 else values.count { it > share }
     val top = maxOf(values.maxOrNull() ?: 0.0, share ?: 0.0).takeIf { it > 0 } ?: 1.0
     val critical = C.critical
