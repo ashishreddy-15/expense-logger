@@ -1,6 +1,10 @@
 package dev.expenselogger.probe.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -155,6 +159,15 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
                         listOfNotNull(whenLabel(p.timeMillis, today), p.account?.let { dev.expenselogger.probe.ui.more.accountLabel(s, it) }).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = C.ink2,
                     )
+                }
+            }
+            // The SMS, to judge a wrong amount or payee before answering. Opens in place.
+            messageFor(s, p.id)?.let { msg ->
+                var showSms by rememberSaveable(p.id) { mutableStateOf(false) }
+                Spacer(Modifier.height(8.dp))
+                LinkButton(if (showSms) "Hide the SMS" else "Show the SMS", icon = Icons.AutoMirrored.Outlined.Message) { showSms = !showSms }
+                AnimatedVisibility(showSms, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    MessagePreview(msg, maxLines = 8)
                 }
             }
             Spacer(Modifier.height(24.dp))

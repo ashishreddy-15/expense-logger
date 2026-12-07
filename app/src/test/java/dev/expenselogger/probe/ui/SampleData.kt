@@ -1,6 +1,11 @@
 package dev.expenselogger.probe.ui
 
+import dev.expenselogger.probe.data.RawSms
+import dev.expenselogger.probe.data.SmsRow
 import dev.expenselogger.probe.insights.BudgetSettings
+import dev.expenselogger.probe.parser.ParserConfig
+import dev.expenselogger.probe.parser.Senders
+import dev.expenselogger.probe.parser.TransactionParser
 import dev.expenselogger.probe.insights.CategoryInsights
 import dev.expenselogger.probe.insights.Insights
 import dev.expenselogger.probe.ledger.Assignment
@@ -48,6 +53,19 @@ object SampleData {
         add(now.minusHours(2), 649.0, "PVR CINEMAS")
         add(now.minusHours(5), 185.0, "MEDPLUS")
         add(now.minusHours(1), 1_299.0, "MYNTRA")
+        // The SMS behind today's three, so Review and the payment sheet can show them.
+        val todaysTexts = listOf(
+            "Sent Rs.649.00 From HDFC Bank A/C *1234 To PVR CINEMAS On 14/12/26 Ref 634812094411 Not You? Call 18002586161",
+            "Sent Rs.185.00 From HDFC Bank A/C *1234 To MEDPLUS On 14/12/26 Ref 634812090032 Not You? Call 18002586161",
+            "Rs.1,299.00 spent on HDFC Bank Card x9012 at MYNTRA on 2026-12-14:20:31:07. Avl Lmt: Rs.84,210. Not you? Call 18002586161",
+        )
+        val rows = sms.takeLast(3).zip(todaysTexts).map { (sp, body) ->
+            val address = "AX-HDFCBK-S"
+            SmsRow(
+                RawSms(sp.smsId, address, body, sp.timeMillis, 1),
+                1, Senders.classify(address), TransactionParser.parseSms(address, body, ParserConfig()),
+            )
+        }
         sms += SmsSpend(id++, at(now.minusDays(3)), -400.0, "SWIGGY", "1234")
 
         val rules = mapOf(
@@ -75,7 +93,7 @@ object SampleData {
         return UiState(
             hasSms = true, hasPhone = true, budget = settings,
             report = report, payments = payments, categories = cats,
-            categoryReport = catReport, streaks = streaks,
+            categoryReport = catReport, streaks = streaks, rows = rows,
         )
     }
 }

@@ -1,59 +1,139 @@
 # TODO
 
-## 1. Budget pace shouldn't flag overspend when a big fixed bill lands early
+Plan reviewed 2026-12-07. Order of work:
 
-**Problem.** Rent (or any large fixed bill) is paid on day 1 and eats most of the
-monthly budget. From day 1 the app shows "overspending" against a straight
-per-day allowance (budget ÷ days × days elapsed), even though paying on day 1 or
-day 30 makes no difference to the month. A flat per-day split can't model this.
+| # | Step | Why at this point |
+|---|---|---|
+| 1 | **A** View the SMS from Review, with what was found highlighted | Small; helps check every later parser change |
+| 2 | **B1** Detect investments, "Saving or investing" choice, balance check fix, parser tests | Fixes false overspending with no setup |
+| 3 | **C1** Commitments (Bill / Savings): budget maths, storage, "Monthly bill" switch | Main pace fix, on the shared model |
+| 4 | **C2 + B2** Month and Today screens (bills/flexible bar, Invested tile and sheet), **mock up first** | One screen pass instead of two |
+| 5 | **C3** Suggestions ("Looks like a monthly bill / SIP"), "SIP didn't debit" alert | Builds on the shared model |
 
-**Goal.** Pace/overspend status reflects *discretionary* spending, so a
-once-a-month fixed bill never trips a false alarm.
+---
 
-**Options to evaluate (in order of preference)**
-1. **Fixed / recurring expenses set aside up front.** Let the user mark a
-   category (e.g. Rent) or specific merchants as *fixed*. Subtract fixed
-   spending from the budget and compare only the remainder
-   (`budget − fixed`) with non-fixed spending for the daily pace.
-   Fixed items still count toward the monthly total.
-2. **Auto-detect big one-offs.** Treat a single transaction above a threshold
-   (e.g. >25% of budget) as a lump sum and exclude it from the pace calculation
-   (still shown in totals). Less setup, more surprises.
-3. **Expected-bills schedule.** User enters fixed bills with a due day; pace
-   expects them on that day rather than spreading them evenly.
+## A. View the original SMS from Review
 
-**Suggested approach:** option 1, with a "Fixed" toggle per category in
-Settings → Budget → categories. Show "Left to spend" = budget − fixed − flexible
-spend, and a per-day figure based on that only.
+**What exists.** The payment sheet already has "Show the SMS", the Not spending sheet shows the
+message, and Review has "Not spending…" in its top bar. SMS payments are built from the messages
+read on each scan, so a deleted SMS removes its payment too: there is no "message unavailable"
+case, just hide the link when there's no message.
 
-**Acceptance criteria**
-- Paying rent on day 1 vs. day 30 yields the same pace status for the rest of the month.
-- Totals/month view still include fixed spend.
-- Today card and notifications use the flexible-only pace.
-- Unit tests for pace with: no fixed, fixed paid early, fixed not yet paid.
+**Plan**
+- Review card: "Show the SMS" link under the payee line, expanding the message in place (same as
+  the payment sheet). Only scrolls on small screens.
+- Upgrade the shared message preview (Review, payment sheet, Not spending sheet):
+  - a "From AX-HDFCBK · 3 Dec, 9:41 PM" line;
+  - selectable text (long-press to copy; no extra button);
+  - the amount, payee and account the parser found in **bold on a neutral background** (never
+    indigo: indigo means tappable).
+- `messageFor` returns the message record (sender, time, parse result), not just the text.
+- `highlights(body, txn)` finds the parsed values in the text (parser unchanged), unit-tested.
 
-**Open questions**
-- Should unpaid fixed bills be reserved (subtracted) before they're paid?
-- Per-category flag vs. per-merchant flag?
+**Done when**
+- Every SMS payment in Review and the payment sheet can show its message.
+- The parsed amount, payee and account are highlighted where they appear in the text.
+- The message text is never logged or shared off the device.
 
-## 2. View the original SMS from the Review screen
+---
 
-**Problem.** When reviewing a parsed transaction there's no way to see the raw
-message it came from, so it's hard to judge a wrong amount, merchant or
-category.
+## B. Savings and investments (mutual funds, SIPs, stocks, FD/RD, PPF, NPS)
 
-**Goal.** One tap from a review item to the full original SMS.
+**Problem.** A SIP debit (NACH/ACH, or UPI to Groww/Zerodha) is parsed as an ordinary debit, so
+it counts as spending and reduces "left to spend". The only way out today is "Moving my own
+money", which hides it completely. There's no view of how much you save.
 
-**Proposal**
-- Add a "View SMS" action on each Review item (bottom sheet or expandable row).
-- Show: sender, received date/time, full message body (selectable text).
-- Secondary actions: copy text; mark as ignored / not spending, reusing the
-  existing marks.
-- Reuse the message log data already available in Settings → Messages; no new
-  permissions needed.
+**Decisions**
+- **Detect by who was paid, not by "NACH/mandate".** NACH also collects loan EMIs, insurance and
+  utility autopays. Match payees and keywords: ICCL, BSE, NSE Clearing, CAMS, KFintech, Zerodha,
+  Groww/Nextbillion, Upstox, Kuvera, common fund houses; SIP, mutual fund, PPF, NPS, Sukanya,
+  RD instalment, "FD opened". A NACH debit to anyone else stays spending.
+- **"Units allotted" messages are skipped** (no amount counted): they come from the fund house or
+  registrar after the bank debit for the same money, so counting them would double count. Later
+  they can confirm a SIP went through.
+- **No subtypes to pick.** Group the breakdown by payee ("Groww SIP ₹5,000 · PPF ₹2,000"): payee
+  names already say what it is and need no input. (ICCL clears both funds and shares, so subtype
+  labels would be wrong anyway.)
+- **Marking:** a 4th choice "Saving or investing" in the existing "Not spending…" sheet (reachable
+  from Review's top bar and the payment sheet), with "always for this payee". Review alone can't
+  do it: it only shows payments waiting for a regret answer.
+- **Undoing:** "Count as spending" in the Month savings sheet, and a list in Settings → Own
+  transfers & ignored (like own transfers).
+- **Withdrawals:** headline is money put in. Withdrawals show as a separate "₹X taken out" line
+  only in months that have one; never counted as income.
+- **Savings rate** = invested ÷ the monthly take-home already in Settings → Budget; shown only when
+  it's set. Incoming credits aren't income (refunds, friends paying back).
+- **No savings goal for now.** Income − budget already implies one.
+- **Month screen:** no new card (it would scroll). An "Invested" tile on the month card; tap for a
+  sheet with the per-payee breakdown and any withdrawals.
 
-**Acceptance criteria**
-- Every Review item that originated from an SMS has a View SMS entry.
-- Works offline; handles missing/deleted messages gracefully ("Original message
-  unavailable").
-- Body is not logged or shared beyond the device.
+**B1 (step 2): detection and marking**
+- New transaction kind for investments (incoming direction = withdrawal). Spending only reads
+  debits and refunds, so it drops out of spending and pace automatically.
+- Balance check (`parser/Analysis.kt`) includes the new kind, or every SIP shows as a red gap.
+- Message log label "Invested · not counted".
+- Overrides: per message in the marks table; "always for this payee" in a payee list.
+- Tests with real formats (NACH/ACH to ICCL/BSE, UPI to Groww/Zerodha, RD instalment, PPF) and
+  must-not-match cases (NACH EMI, insurance autopay, "units allotted"). Ask for real SMS samples.
+
+**B2 (step 4): Month view** — Invested tile + sheet, savings rate. Mock up first.
+
+**Done when**
+- A SIP debit doesn't reduce "left to spend" or trigger overspend alerts.
+- Month shows total invested and a per-payee split.
+- Any SMS payment can be moved to/from Savings & investments.
+- Parser tests cover common SIP/mutual fund debit formats and the must-not-match cases.
+
+---
+
+## C. Monthly commitments: bills set aside, savings tracked
+
+**Problem.** Rent paid on day 1 counts against that day's limit: Today says "Over today", the
+payment notification says "Over today's limit by ₹17,000", the day bar is red and the streak
+breaks. The month status compares spending with a straight line, so it stays "Spending too fast"
+for most of the month, and the forecast multiplies the rent (day 3 ≈ 10× rent). If rent is paid
+late, the daily limit includes rent money until it lands: permission to overspend, then a
+collapse at month end.
+
+**Decisions**
+- **Mark by payee, not category.** "Bills & recharge" holds one-off recharges, "Rent & home" holds
+  home shopping, and a category has no expected amount. The payment notification only sees the
+  SMS payee, not a category.
+- **Set unpaid bills aside up front.** This is what makes "rent on day 1 vs day 30 gives the same
+  status" true.
+- **One model for bills and savings ("commitments").** Each has a payee, an expected amount, and
+  a kind: **Bill** (set aside from the budget) or **Savings** (outside the budget, see B). Shared:
+  paid this month?, suggestions, "didn't debit" alert. Not shared: budget maths.
+
+**Maths**
+- Set aside per bill = amount paid this month, or the expected amount if not paid yet.
+- Flexible budget = budget − bills set aside.
+- Daily limit, Today's left/over, tomorrow's limit, pace, the daily-share line, over-share days
+  and the under-budget streak use flexible budget and flexible spending only.
+- Totals still include bills. Forecast = bills + flexible spending projected to month end.
+- Bills are never asked about in Review (like Need categories).
+
+**C1 (step 3): maths, storage, marking**
+- `SpendEvent.fixed`, a bills input to `Insights.report`, flexible numbers and `evenShare` on
+  `Report`. Same fix in `CategoryInsights` (streak) and `ReminderText.yesterdayAllowance`.
+- `commitment(payee, name, expected, kind)` table (database v3); `Payment.isBill` (implies need).
+- Payment sheet: "Monthly bill" switch (remembers the payee; this amount becomes the expected
+  amount, editable). Hidden when the SMS has no payee (known limit).
+- Bill notification: "₹18,000 to LANDLORD · monthly bill, already set aside: today's limit unchanged".
+- Budget settings warns when bills take more than the budget: "Bills take ₹X of your ₹Y".
+- Tests: no bills; bill paid day 1 vs day 30 gives identical numbers on days 2–29; bill not yet
+  paid; paid amount differs from expected; bills larger than budget; forecast.
+
+**C2 (step 4): screens, mock up first**
+- Today hero uses flexible numbers (plus "+₹X bills" on a bill day).
+- Month card: bar split into bills and flexible; "Bills ₹X · 1 of 2 paid" line instead of the
+  even-pace text; an unpaid bill reads "Rent not paid yet". Still fits without scrolling.
+- Settings → Budget: "Monthly bills" row (list, expected amounts, paid/unpaid, remove).
+
+**C3 (step 5): suggestions and alerts**
+- A payee with a similar amount in each of the last 2 months, big enough to matter:
+  "Looks like a monthly bill / SIP: Add". Nothing is excluded without asking.
+- "SIP didn't debit" alert when an expected savings commitment hasn't been paid by its usual day.
+
+**Edge case to decide later:** a bill paid a few days before the budget month starts (counts
+for the previous month, so the new month still sets it aside).

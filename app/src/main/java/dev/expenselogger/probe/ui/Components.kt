@@ -575,7 +575,7 @@ fun PaymentSheet(
     onNote: (String?) -> Unit,
     onDeleteCash: () -> Unit,
     /** The SMS this payment came from, shown on request. */
-    message: String? = null,
+    message: OriginalSms? = null,
     /** Opens "Why isn't this spending?"; null hides the action (cash, refunds). */
     onNotSpending: (() -> Unit)? = null,
 ) {
