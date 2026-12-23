@@ -14,8 +14,8 @@ android {
         applicationId = "dev.expenselogger.probe"
         minSdk = 31
         targetSdk = 37 // Android 17
-        versionCode = 1
-        versionName = "0.1-probe"
+        versionCode = providers.gradleProperty("releaseVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("releaseVersionName").getOrElse("0.1-probe")
     }
 
     buildTypes {
@@ -26,7 +26,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("debug")
+            if (providers.gradleProperty("unsignedRelease").getOrElse("false") != "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 

@@ -19,6 +19,23 @@ Phone: enable *Developer options → USB debugging*, then connect by USB (or `ad
 wireless debugging). Installing over ADB also avoids Android's "restricted settings" block on
 notification access for side-loaded apps.
 
+## Signed GitHub releases
+
+Push a stable tag such as `v1.2.3` on the commit to release. To rebuild an existing tag, open **Actions → Signed Android release → Run workflow** and enter the tag. Both paths run the app tests and publish a verified APK named `expense-logger-1.2.3.apk`. An interrupted draft can be resumed. A retry stops if a published asset differs.
+
+The tag sets the Android version name and code. For `vX.Y.Z` the code is `X * 1000000 + Y * 1000 + Z + 1`. Minor and patch components are limited to 999 and the code must fit Android’s limit of 2100000000. Use increasing versions for updates.
+
+Release signing uses a dedicated PKCS12 keystore. Keep an offline backup of the original keystore and its passwords for future updates. Configure these repository Actions secrets and variable when setting up or restoring signing:
+
+| Setting | Value |
+| --- | --- |
+| Secret `ANDROID_KEYSTORE_BASE64` | Base64-encoded keystore file |
+| Secret `ANDROID_KEY_ALIAS` | Signing key alias |
+| Secrets `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD` | Keystore and key passwords |
+| Variable `ANDROID_CERT_SHA256` | SHA-256 fingerprint from `keytool -list -v` for the release alias |
+
+For the first release, download the published APK, run `apksigner verify --verbose --print-certs` on it, compare the signer fingerprint with the repository variable, and install and launch on a clean Android 12+ device. Local ADB builds use the debug key, so use a separate device or emulator if you want to keep an existing debug installation and its data.
+
 ## Screenshots
 
 <p align="center">
